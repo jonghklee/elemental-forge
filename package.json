@@ -1,0 +1,12 @@
+{
+  "name": "elemental-forge",
+  "version": "1.0.0",
+  "description": "Factory automation game - master the four elements through alchemy and automation",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron": "^28.0.0"
+  }
+}

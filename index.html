@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Elemental Forge</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a1a;
+      overflow: hidden;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #e0e0e0;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      image-rendering: pixelated;
+    }
+    #ui-overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    #ui-overlay > * {
+      pointer-events: auto;
+    }
+    #top-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 48px;
+      background: linear-gradient(180deg, rgba(20,20,40,0.95), rgba(15,15,30,0.9));
+      border-bottom: 1px solid rgba(100,100,200,0.3);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 24px;
+      z-index: 10;
+    }
+    .resource-display {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .resource-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .resource-count {
+      min-width: 40px;
+      text-align: right;
+    }
+    #build-panel {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 120px;
+      background: linear-gradient(0deg, rgba(20,20,40,0.95), rgba(15,15,30,0.9));
+      border-top: 1px solid rgba(100,100,200,0.3);
+      display: flex;
+      align-items: center;
+      padding: 8px 16px;
+      gap: 8px;
+      z-index: 10;
+    }
+    .build-category {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .category-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #888;
+      padding-left: 4px;
+    }
+    .category-items {
+      display: flex;
+      gap: 6px;
+    }
+    .build-btn {
+      width: 80px;
+      height: 80px;
+      background: rgba(40,40,70,0.8);
+      border: 2px solid rgba(100,100,200,0.3);
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.15s;
+      color: #ccc;
+      font-size: 11px;
+    }
+    .build-btn:hover {
+      background: rgba(60,60,100,0.8);
+      border-color: rgba(150,150,255,0.5);
+      color: #fff;
+    }
+    .build-btn.selected {
+      background: rgba(80,80,140,0.8);
+      border-color: rgba(180,180,255,0.8);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(100,100,255,0.3);
+    }
+    .build-btn.locked {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    .build-btn-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 4px;
+    }
+    .build-btn-key {
+      position: absolute;
+      top: 2px;
+      right: 4px;
+      font-size: 9px;
+      color: #666;
+    }
+    #side-panel {
+      position: absolute;
+      top: 56px;
+      right: 8px;
+      width: 280px;
+      max-height: calc(100% - 190px);
+      overflow-y: auto;
+      background: rgba(20,20,40,0.92);
+      border: 1px solid rgba(100,100,200,0.3);
+      border-radius: 8px;
+      padding: 12px;
+      display: none;
+      z-index: 10;
+      font-size: 13px;
+    }
+    #side-panel.visible { display: block; }
+    #side-panel h3 {
+      margin-bottom: 8px;
+      color: #aab;
+      font-size: 14px;
+      border-bottom: 1px solid rgba(100,100,200,0.2);
+      padding-bottom: 6px;
+    }
+    .recipe-item {
+      padding: 6px 8px;
+      margin: 4px 0;
+      background: rgba(40,40,70,0.5);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .recipe-item:hover {
+      background: rgba(60,60,100,0.5);
+    }
+    .recipe-item.locked {
+      opacity: 0.4;
+    }
+    .recipe-arrow { color: #888; margin: 0 4px; }
+    #tooltip {
+      position: absolute;
+      background: rgba(15,15,30,0.95);
+      border: 1px solid rgba(120,120,220,0.4);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+      max-width: 250px;
+      pointer-events: none;
+      display: none;
+      z-index: 100;
+      line-height: 1.4;
+    }
+    #tooltip .tt-title { font-weight: bold; color: #dde; margin-bottom: 4px; }
+    #tooltip .tt-desc { color: #99a; }
+    #tooltip .tt-cost { color: #f90; margin-top: 4px; }
+    #speed-controls {
+      position: absolute;
+      top: 56px;
+      left: 8px;
+      display: flex;
+      gap: 4px;
+      z-index: 10;
+    }
+    .speed-btn {
+      width: 36px;
+      height: 28px;
+      background: rgba(40,40,70,0.8);
+      border: 1px solid rgba(100,100,200,0.3);
+      border-radius: 4px;
+      color: #aaa;
+      cursor: pointer;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .speed-btn.active {
+      background: rgba(80,80,140,0.8);
+      border-color: rgba(180,180,255,0.7);
+      color: #fff;
+    }
+    #research-panel {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 700px;
+      max-height: 500px;
+      background: rgba(15,15,30,0.97);
+      border: 2px solid rgba(100,100,200,0.4);
+      border-radius: 12px;
+      padding: 20px;
+      display: none;
+      z-index: 50;
+      overflow-y: auto;
+    }
+    #research-panel.visible { display: block; }
+    #research-panel h2 {
+      text-align: center;
+      margin-bottom: 16px;
+      color: #aac;
+    }
+    .research-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .research-node {
+      background: rgba(40,40,70,0.6);
+      border: 2px solid rgba(80,80,160,0.3);
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .research-node:hover {
+      border-color: rgba(140,140,255,0.5);
+    }
+    .research-node.completed {
+      border-color: rgba(80,200,80,0.5);
+      background: rgba(30,60,30,0.4);
+    }
+    .research-node.available {
+      border-color: rgba(200,200,80,0.5);
+    }
+    .research-node.locked {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .research-node .rn-name { font-weight: bold; font-size: 13px; margin-bottom: 4px; }
+    .research-node .rn-desc { font-size: 11px; color: #889; margin-bottom: 6px; }
+    .research-node .rn-cost { font-size: 11px; color: #f90; }
+    .research-node .rn-progress {
+      height: 4px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .research-node .rn-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #4a4, #6c6);
+      transition: width 0.3s;
+    }
+    #minimap {
+      position: absolute;
+      bottom: 128px;
+      right: 8px;
+      width: 180px;
+      height: 180px;
+      background: rgba(20,20,40,0.85);
+      border: 1px solid rgba(100,100,200,0.3);
+      border-radius: 6px;
+      z-index: 10;
+      overflow: hidden;
+    }
+    #stats-bar {
+      position: absolute;
+      top: 0; right: 300px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12px;
+      color: #888;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(20,20,40,0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(100,100,200,0.3); border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="ui-overlay">
+    <div id="top-bar">
+      <div style="font-weight:bold;font-size:16px;color:#aac;margin-right:16px;">Elemental Forge</div>
+      <div id="resource-displays"></div>
+      <div id="stats-bar"></div>
+    </div>
+    <div id="build-panel"></div>
+    <div id="speed-controls"></div>
+    <div id="side-panel"></div>
+    <div id="tooltip"></div>
+    <canvas id="minimap"></canvas>
+    <div id="research-panel"></div>
+  </div>
+  <script src="src/game.js"></script>
+</body>
+</html>

@@ -2364,14 +2364,38 @@ class Game {
       const size = (b.size || 1) * TILE_SIZE;
       const def = BUILDINGS[b.type];
 
-      // Building body
-      ctx.fillStyle = def.color;
-      ctx.fillRect(px + 2, py + 2, size - 4, size - 4);
+      // Building body with gradient
+      const grad = ctx.createLinearGradient(px, py, px + size, py + size);
+      grad.addColorStop(0, def.color);
+      grad.addColorStop(1, this.darkenColor(def.color, 0.7));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(px + 2, py + 2, size - 4, size - 4, 3);
+      ctx.fill();
+
+      // Inner highlight (top-left shine)
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(px + 3, py + 3, size - 6, (size - 4) * 0.3);
 
       // Border
-      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(px + 2, py + 2, size - 4, size - 4);
+      ctx.beginPath();
+      ctx.roundRect(px + 2, py + 2, size - 4, size - 4, 3);
+      ctx.stroke();
+
+      // Active glow for processing machines
+      if (b.processing && ['furnace','refinery','synthesizer','research_lab'].includes(b.type)) {
+        const glowColor = b.type === 'furnace' ? 'rgba(255,100,20,0.15)' :
+                          b.type === 'refinery' ? 'rgba(50,200,50,0.12)' :
+                          b.type === 'synthesizer' ? 'rgba(150,50,200,0.12)' :
+                          'rgba(50,100,255,0.12)';
+        const pulse = Math.sin(this.totalTime * 4) * 0.5 + 0.5;
+        ctx.fillStyle = glowColor;
+        ctx.globalAlpha = 0.5 + pulse * 0.5;
+        ctx.fillRect(px - 1, py - 1, size + 2, size + 2);
+        ctx.globalAlpha = 1;
+      }
 
       // Type-specific rendering
       switch(b.type) {
@@ -2434,20 +2458,36 @@ class Game {
   }
 
   drawExtractor(ctx, b, px, py) {
-    // Spinning animation
-    const angle = this.totalTime * 2;
+    const tile = this.world.getTile(b.x, b.y);
+    const resColor = tile && tile.resource ? ITEMS[tile.resource]?.color || '#aaa' : '#aaa';
+
+    // Resource color ring
+    ctx.strokeStyle = resColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px + TILE_SIZE/2, py + TILE_SIZE/2, 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Spinning drill animation
+    const angle = this.totalTime * 3;
     ctx.save();
     ctx.translate(px + TILE_SIZE/2, py + TILE_SIZE/2);
     ctx.rotate(angle);
 
-    ctx.strokeStyle = '#aaa';
+    ctx.strokeStyle = '#ccc';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-8, 0);
-    ctx.lineTo(8, 0);
-    ctx.moveTo(0, -8);
-    ctx.lineTo(0, 8);
+    ctx.moveTo(-8, 0); ctx.lineTo(8, 0);
+    ctx.moveTo(0, -8); ctx.lineTo(0, 8);
+    ctx.moveTo(-5, -5); ctx.lineTo(5, 5);
+    ctx.moveTo(-5, 5); ctx.lineTo(5, -5);
     ctx.stroke();
+
+    // Center dot
+    ctx.fillStyle = resColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
 
@@ -2534,21 +2574,83 @@ class Game {
   }
 
   drawMachine(ctx, b, px, py, size) {
-    // Machine icon
+    // Machine icon with type-specific styling
+    const icon = BUILDINGS[b.type].icon;
     ctx.font = `bold ${size/3}px monospace`;
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.textAlign = 'center';
-    ctx.fillText(BUILDINGS[b.type].icon, px + size/2, py + size/2 - 4);
+    ctx.fillText(icon, px + size/2, py + size/2 - 2);
     ctx.textAlign = 'left';
 
-    // Processing progress bar
+    // Type-specific decorations
+    if (b.type === 'furnace' && b.processing) {
+      // Flame flicker effect
+      const t = this.totalTime;
+      for (let i = 0; i < 3; i++) {
+        const fx = px + size * 0.3 + Math.sin(t * 5 + i * 2) * 8;
+        const fy = py + size * 0.6 + Math.cos(t * 4 + i) * 4;
+        const fsize = 3 + Math.sin(t * 6 + i) * 2;
+        ctx.fillStyle = i === 0 ? '#ff6622' : i === 1 ? '#ffaa44' : '#ffdd88';
+        ctx.globalAlpha = 0.5 + Math.sin(t * 8 + i) * 0.3;
+        ctx.beginPath();
+        ctx.arc(fx, fy, fsize, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if (b.type === 'refinery' && b.processing) {
+      // Bubbling effect
+      const t = this.totalTime;
+      for (let i = 0; i < 4; i++) {
+        const bx = px + size * 0.3 + (i % 2) * size * 0.4;
+        const by = py + size * 0.7 - ((t * 20 + i * 15) % (size * 0.5));
+        ctx.fillStyle = '#88ff88';
+        ctx.globalAlpha = 0.3;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if (b.type === 'synthesizer' && b.processing) {
+      // Energy arc effect
+      const t = this.totalTime;
+      ctx.strokeStyle = '#bb88ff';
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.4 + Math.sin(t * 6) * 0.3;
+      ctx.beginPath();
+      const cx = px + size/2, cy = py + size/2;
+      const r = size * 0.3;
+      for (let a = 0; a < Math.PI * 2; a += 0.3) {
+        const wobble = Math.sin(t * 10 + a * 3) * 4;
+        const rx = cx + Math.cos(a + t * 2) * (r + wobble);
+        const ry = cy + Math.sin(a + t * 2) * (r + wobble);
+        if (a === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Processing progress bar with rounded corners
     if (b.processing) {
       const processTime = MACHINE_PROCESS_TIME * (this.completedResearch.has('faster_machines') ? 0.6 : 1) * (b.type === 'synthesizer' ? 1.5 : 1);
       const pct = b.processTimer / processTime;
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fillRect(px + 4, py + size - 10, size - 8, 6);
-      ctx.fillStyle = ITEMS[b.currentRecipe?.output]?.color || '#4f4';
-      ctx.fillRect(px + 4, py + size - 10, (size - 8) * pct, 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.roundRect(px + 4, py + size - 12, size - 8, 8, 2);
+      ctx.fill();
+      const barColor = ITEMS[b.currentRecipe?.output]?.color || '#4f4';
+      ctx.fillStyle = barColor;
+      ctx.beginPath();
+      ctx.roundRect(px + 4, py + size - 12, Math.max(4, (size - 8) * pct), 8, 2);
+      ctx.fill();
+      // Glow on progress bar
+      ctx.fillStyle = barColor + '44';
+      ctx.fillRect(px + 4, py + size - 14, (size - 8) * pct, 12);
     }
 
     // Input buffer indicators
@@ -2627,17 +2729,43 @@ class Game {
   drawItem(ctx, itemId, x, y) {
     const item = ITEMS[itemId];
     if (!item) return;
+    const r = ITEM_SIZE / 2;
 
-    ctx.fillStyle = item.color;
+    // Glow
+    ctx.fillStyle = item.color + '33';
     ctx.beginPath();
-    ctx.arc(x, y, ITEM_SIZE / 2, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = 1;
+    // Main circle with gradient
+    const igr = ctx.createRadialGradient(x - 1, y - 1, 0, x, y, r);
+    igr.addColorStop(0, this.lightenColor(item.color, 1.4));
+    igr.addColorStop(0.7, item.color);
+    igr.addColorStop(1, this.darkenColor(item.color, 0.6));
+    ctx.fillStyle = igr;
     ctx.beginPath();
-    ctx.arc(x, y, ITEM_SIZE / 2, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Specular highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.arc(x - 1, y - 1.5, r * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  darkenColor(hex, factor) {
+    const r = parseInt(hex.slice(1,3), 16);
+    const g = parseInt(hex.slice(3,5), 16);
+    const b = parseInt(hex.slice(5,7), 16);
+    return `rgb(${Math.floor(r*factor)},${Math.floor(g*factor)},${Math.floor(b*factor)})`;
+  }
+
+  lightenColor(hex, factor) {
+    const r = Math.min(255, parseInt(hex.slice(1,3), 16) * factor);
+    const g = Math.min(255, parseInt(hex.slice(3,5), 16) * factor);
+    const b = Math.min(255, parseInt(hex.slice(5,7), 16) * factor);
+    return `rgb(${Math.floor(r)},${Math.floor(g)},${Math.floor(b)})`;
   }
 
   drawBuildPreview(ctx) {

@@ -2115,23 +2115,25 @@ class Game {
     const container = document.getElementById('resource-displays');
     let html = '';
 
-    // Show base elements + any produced items with count > 0
-    const displayOrder = ['terra', 'aqua', 'ignis', 'aether'];
-    // Add any items in inventory not in base list
-    for (const item of Object.keys(this.inventory)) {
-      if (!displayOrder.includes(item) && this.inventory[item] > 0) {
-        displayOrder.push(item);
-      }
-    }
+    // Always show base elements first, then produced items sorted by tier
+    const baseElements = ['terra', 'aqua', 'ignis', 'aether'];
+    const displayOrder = [...baseElements];
+
+    // Add any items in inventory not in base list, sorted by tier then name
+    const extras = Object.keys(this.inventory)
+      .filter(item => !baseElements.includes(item) && this.inventory[item] > 0)
+      .sort((a, b) => (ITEMS[a]?.tier || 0) - (ITEMS[b]?.tier || 0));
+    displayOrder.push(...extras);
 
     for (const id of displayOrder) {
       const count = this.inventory[id] || 0;
-      if (count <= 0 && !['terra','aqua','ignis','aether'].includes(id)) continue;
+      if (count <= 0 && !baseElements.includes(id)) continue;
       const item = ITEMS[id];
       if (!item) continue;
-      html += `<div class="resource-display">`;
-      html += `<div class="resource-icon" style="background:${item.color};"></div>`;
-      html += `<span class="resource-count">${count}</span>`;
+      const tierLabel = item.tier > 0 ? `T${item.tier}` : '';
+      html += `<div class="resource-display" title="${item.name}: ${item.desc}">`;
+      html += `<div class="resource-icon" style="background:${item.color};${count > 0 ? 'box-shadow:0 0 4px ' + item.color + '55;' : ''}"></div>`;
+      html += `<span class="resource-count" style="${count > 0 ? 'color:#fff;' : 'color:#555;'}">${count}</span>`;
       html += `</div>`;
     }
 

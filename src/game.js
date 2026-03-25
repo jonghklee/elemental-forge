@@ -1608,6 +1608,8 @@ class Game {
       const validRecipes = RECIPES.filter(r => {
         if (r.machine !== b.type) return false;
         if (r.research && !this.completedResearch.has(r.research)) return false;
+        // Respect locked recipe
+        if (b.lockedRecipe && r.output !== b.lockedRecipe) return false;
         const sortedRecipe = [...r.inputs].sort();
         if (sortedRecipe.length !== sortedInputs.length) return false;
         return sortedRecipe.every((v, i) => v === sortedInputs[i]);
@@ -1970,11 +1972,15 @@ class Game {
         html += `<p>Output: <span style="color:${ITEMS[b.outputBuffer]?.color}">${ITEMS[b.outputBuffer]?.name}</span></p>`;
       }
 
-      // Show valid recipes
-      html += `<h3 style="margin-top:12px;">Valid Recipes</h3>`;
+      // Show valid recipes with lock functionality
+      html += `<h3 style="margin-top:12px;">Recipes <span style="font-weight:normal;font-size:11px;color:#666;">(click to lock)</span></h3>`;
+      if (b.lockedRecipe) {
+        html += `<p style="color:#fd0;font-size:11px;">Locked to: ${ITEMS[b.lockedRecipe]?.name} <span class="recipe-item" data-unlock="1" style="cursor:pointer;color:#f66;display:inline;padding:2px 6px;font-size:10px;">Unlock</span></p>`;
+      }
       const validRecipes = RECIPES.filter(r => r.machine === b.type && (!r.research || this.completedResearch.has(r.research)));
       for (const r of validRecipes) {
-        html += `<div class="recipe-item">`;
+        const isLocked = b.lockedRecipe === r.output;
+        html += `<div class="recipe-item" data-recipe="${r.id}" style="${isLocked ? 'border-left:2px solid #fd0;padding-left:6px;' : 'cursor:pointer;'}">`;
         html += r.inputs.map(i => `<span style="color:${ITEMS[i]?.color}">${ITEMS[i]?.name}</span>`).join(' + ');
         html += ` <span class="recipe-arrow">&rarr;</span> `;
         html += `<span style="color:${ITEMS[r.output]?.color}">${ITEMS[r.output]?.name}</span>`;
@@ -1999,6 +2005,29 @@ class Game {
     }
 
     panel.innerHTML = html;
+
+    // Recipe lock click handlers
+    panel.querySelectorAll('.recipe-item[data-recipe]').forEach(el => {
+      el.addEventListener('click', () => {
+        const recipeId = el.dataset.recipe;
+        const recipe = RECIPES.find(r => r.id === recipeId);
+        if (recipe && b) {
+          b.lockedRecipe = recipe.output;
+          this.updateSidePanel();
+          this.notifications.add(`Machine locked to: ${ITEMS[recipe.output]?.name}`, '#fd0');
+        }
+      });
+    });
+    panel.querySelectorAll('[data-unlock]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (b) {
+          b.lockedRecipe = null;
+          this.updateSidePanel();
+          this.notifications.add('Machine recipe unlocked', '#aaa');
+        }
+      });
+    });
   }
 
   // ============================================================
@@ -2314,15 +2343,19 @@ class Game {
   }
 
   drawTiles(ctx, bounds) {
+    const showGridLines = this.camera.zoom >= 0.4;
+    const showDetails = this.camera.zoom >= 0.6;
+
     for (let y = Math.max(0, bounds.top); y < Math.min(WORLD_HEIGHT, bounds.bottom); y++) {
       for (let x = Math.max(0, bounds.left); x < Math.min(WORLD_WIDTH, bounds.right); x++) {
         const px = x * TILE_SIZE;
         const py = y * TILE_SIZE;
         const tile = this.world.getTile(x, y);
 
-        // Base grid
+        // Base grid - subtle
         ctx.fillStyle = COLORS.grid;
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if (!showGridLines) continue; // skip grid lines when zoomed out far
         ctx.strokeStyle = COLORS.gridLine;
         ctx.lineWidth = 0.5;
         ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
@@ -3454,6 +3487,7 @@ window.addEventListener('load', () => {
       const validRecipes = RECIPES.filter(r => {
         if (r.machine !== b.type) return false;
         if (r.research && !this.completedResearch.has(r.research)) return false;
+        if (b.lockedRecipe && r.output !== b.lockedRecipe) return false;
         const sortedRecipe = [...r.inputs].sort();
         if (sortedRecipe.length !== sortedInputs.length) return false;
         return sortedRecipe.every((v, i) => v === sortedInputs[i]);

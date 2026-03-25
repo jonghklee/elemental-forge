@@ -1433,9 +1433,23 @@ class Game {
   }
 
   updateExtractor(b, dt, speedMul) {
+    // Push output to next building
+    if (b.outputBuffer) {
+      const dir = DIR[b.direction];
+      const nx = b.x + dir.x;
+      const ny = b.y + dir.y;
+      const next = this.world.getBuilding(nx, ny);
+      if (next) {
+        const target = next.ref ? this.world.getBuilding(...next.ref.split(',').map(Number)) : next;
+        if (this.tryInsertItem(target, b.outputBuffer, nx, ny)) {
+          b.outputBuffer = null;
+        }
+      }
+      return;
+    }
+
     const tile = this.world.getTile(b.x, b.y);
     if (!tile || !tile.resource || tile.amount <= 0) return;
-    if (b.outputBuffer) return; // output slot full
 
     b.extractTimer += dt;
     const rate = EXTRACTOR_RATE * speedMul;
@@ -1467,6 +1481,10 @@ class Game {
       if (this.tryInsertItem(target, b.outputBuffer, nx, ny)) {
         b.outputBuffer = null;
       }
+    } else {
+      // No next building: drop into player inventory
+      this.inventory[b.outputBuffer] = (this.inventory[b.outputBuffer] || 0) + 1;
+      b.outputBuffer = null;
     }
   }
 
@@ -3207,9 +3225,23 @@ window.addEventListener('load', () => {
 
   // Enhanced extractor
   origProto.updateExtractor = function(b, dt, speedMul) {
+    // Push output to next building first
+    if (b.outputBuffer) {
+      const dir = DIR[b.direction];
+      const nx = b.x + dir.x;
+      const ny = b.y + dir.y;
+      const next = this.world.getBuilding(nx, ny);
+      if (next) {
+        const target = next.ref ? this.world.getBuilding(...next.ref.split(',').map(Number)) : next;
+        if (this.tryInsertItem(target, b.outputBuffer, nx, ny)) {
+          b.outputBuffer = null;
+        }
+      }
+      return;
+    }
+
     const tile = this.world.getTile(b.x, b.y);
     if (!tile || !tile.resource || tile.amount <= 0) return;
-    if (b.outputBuffer) return;
 
     b.extractTimer += dt;
     const rate = EXTRACTOR_RATE * speedMul;

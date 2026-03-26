@@ -5428,6 +5428,10 @@ window.addEventListener('load', () => {
       const w = canvas.width;
       const h = canvas.height;
 
+      // Slow cinematic camera pan during title
+      this.camera.x = 100 * TILE_SIZE + Math.sin(t * 0.15) * 200;
+      this.camera.y = 100 * TILE_SIZE + Math.cos(t * 0.1) * 150;
+
       // Dark overlay
       ctx.fillStyle = `rgba(5,5,15,${Math.min(0.7, t * 0.5)})`;
       ctx.fillRect(0, 0, w, h);

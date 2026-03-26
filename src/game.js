@@ -4440,6 +4440,16 @@ window.addEventListener('load', () => {
     this.showContractsPanel = false;
     this.earnedMilestones = new Set();
 
+    // Personal records
+    this.records = {
+      fastestSingularity: null, // seconds
+      highestProductionRate: 0, // items/min
+      largestFactory: 0, // buildings count
+      mostItemsProduced: 0,
+      ascensionCount: 0,
+      totalPlaytime: 0,
+    };
+
     // Generate initial contracts after a short delay
     setTimeout(() => {
       if (this.contracts.length === 0) {
@@ -4576,6 +4586,11 @@ window.addEventListener('load', () => {
         // Special celebration for first Singularity!
         if (b.outputBuffer === 'singularity' && this.productionCounts.singularity === 1) {
           this.triggerSingularityCelebration(b.x * TILE_SIZE + b.size * TILE_SIZE / 2, b.y * TILE_SIZE + b.size * TILE_SIZE / 2);
+          // Record fastest singularity
+          if (this.records && (!this.records.fastestSingularity || this.totalTime < this.records.fastestSingularity)) {
+            this.records.fastestSingularity = Math.floor(this.totalTime);
+            this.notifications.add(`New record! Singularity in ${this.formatTime(this.totalTime)}`, '#fd0');
+          }
         }
 
         this.audio.play('craft');
@@ -5577,7 +5592,7 @@ window.addEventListener('load', () => {
 
   origProto.drawStatsPanel = function(ctx) {
     const w = 400;
-    const h = 400;
+    const h = 520;
     const x = this.canvas.width / 2 - w / 2;
     const y = this.canvas.height / 2 - h / 2;
 
@@ -5648,6 +5663,35 @@ window.addEventListener('load', () => {
     }
 
     ctx.font = '11px "Segoe UI", sans-serif';
+    // Personal records section
+    if (this.records) {
+      currentY += 15;
+      ctx.font = 'bold 13px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#886';
+      ctx.fillText('Personal Records', x + 20, currentY);
+      currentY += 20;
+
+      ctx.font = '12px "Segoe UI", sans-serif';
+      const records = [
+        ['Fastest Singularity', this.records.fastestSingularity ? this.formatTime(this.records.fastestSingularity) : 'Not yet'],
+        ['Peak Production Rate', `${this.records.highestProductionRate}/min`],
+        ['Largest Factory', `${this.records.largestFactory} buildings`],
+        ['Most Items Produced', this.records.mostItemsProduced.toLocaleString()],
+        ['Total Playtime', this.formatTime(this.records.totalPlaytime)],
+      ];
+      for (const [label, value] of records) {
+        if (currentY > y + h - 30) break;
+        ctx.fillStyle = '#776';
+        ctx.textAlign = 'left';
+        ctx.fillText(label, x + 30, currentY);
+        ctx.fillStyle = '#cc8';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(value), x + w - 20, currentY);
+        ctx.textAlign = 'left';
+        currentY += 18;
+      }
+    }
+
     ctx.fillStyle = '#555';
     ctx.textAlign = 'center';
     ctx.fillText('Press P to close', x + w/2, y + h - 12);
@@ -5674,6 +5718,7 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      records: this.records || {},
       earnedMilestones: this.earnedMilestones ? [...this.earnedMilestones] : [],
       autoResearchEnabled: this.autoResearchEnabled || false,
       activeEvent: this.activeEvent,
@@ -5741,6 +5786,7 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      if (save.records) this.records = { ...this.records, ...save.records };
       this.earnedMilestones = new Set(save.earnedMilestones || []);
       this.autoResearchEnabled = save.autoResearchEnabled || false;
       this.activeEvent = save.activeEvent || null;
@@ -6184,6 +6230,17 @@ Game.prototype.update = function(dt) {
   if (this.frame % 60 === 0) {
     this.checkAchievements();
     this.checkMilestones();
+    // Update records
+    if (this.records) {
+      const total = this.stats.itemsExtracted + this.stats.itemsCrafted;
+      if (total > this.records.mostItemsProduced) this.records.mostItemsProduced = total;
+      if (this.stats.buildingsPlaced > this.records.largestFactory) this.records.largestFactory = this.stats.buildingsPlaced;
+      if (this.productionTracker) {
+        const rate = this.productionTracker.getTotalRate();
+        if (rate > this.records.highestProductionRate) this.records.highestProductionRate = Math.round(rate * 10) / 10;
+      }
+      this.records.totalPlaytime = this.totalTime;
+    }
   }
   if (this.productionTracker) this.productionTracker.calculate();
   if (this.frame % 60 === 30) this.checkGoals();

@@ -51,6 +51,8 @@ const COLORS = {
   philosophers_stone: '#FFD700',
   eternium:  '#00FFCC',
   singularity: '#FFFFFF',
+  rainbow: '#FF69B4',
+  philosophers_dust: '#FFE4B5',
   dark_matter: '#110033',
   cosmic_dust: '#CCAAFF',
   omega_crystal: '#FF00FF',
@@ -125,6 +127,9 @@ const ITEMS = {
   eternium:  { name: 'Eternium',  tier: 4, color: COLORS.eternium,  desc: 'Steel + Prism' },
   // Tier 5 - Mythic
   singularity: { name: 'Singularity', tier: 5, color: COLORS.singularity, desc: 'The ultimate creation' },
+  // Secret items (discoverable through experimentation)
+  rainbow:       { name: 'Rainbow',       tier: 3, color: '#FF69B4', desc: 'All four elements combined' },
+  philosophers_dust: { name: "Philosopher's Dust", tier: 4, color: '#FFE4B5', desc: 'The residue of transmutation' },
   // Tier 6 - Ascension (post-game)
   dark_matter:    { name: 'Dark Matter',    tier: 6, color: '#110033', desc: 'Void Shard + Singularity' },
   cosmic_dust:    { name: 'Cosmic Dust',    tier: 6, color: '#CCAAFF', desc: "Philosopher's Stone + Singularity" },
@@ -172,6 +177,9 @@ const RECIPES = [
   { id: 'eternium',  inputs: ['steel', 'prism'],        output: 'eternium',  machine: 'synthesizer', tier: 4, research: 'eternal_materials' },
   // Tier 5
   { id: 'singularity', inputs: ['void_shard', 'philosophers_stone', 'eternium'], output: 'singularity', machine: 'synthesizer', tier: 5, research: 'singularity_theory' },
+  // Secret recipes (no research required - discoverable by experimentation!)
+  { id: 'rainbow', inputs: ['steam', 'magma', 'frost', 'lightning'], output: 'rainbow', machine: 'synthesizer', tier: 3, research: 'synthesis' },
+  { id: 'philosophers_dust', inputs: ['rainbow', 'crystal'], output: 'philosophers_dust', machine: 'synthesizer', tier: 4, research: 'synthesis' },
   // Tier 6 - Post-Ascension
   { id: 'dark_matter', inputs: ['void_shard', 'singularity'], output: 'dark_matter', machine: 'synthesizer', tier: 6, research: 'dark_science' },
   { id: 'cosmic_dust', inputs: ['philosophers_stone', 'singularity'], output: 'cosmic_dust', machine: 'synthesizer', tier: 6, research: 'cosmic_alchemy' },
@@ -630,6 +638,10 @@ const ACHIEVEMENT_DEFS = [
   { id: 'speed_demon', name: 'Speed Demon', desc: 'Research all speed upgrades', check: g => g.completedResearch.has('faster_extractors') && g.completedResearch.has('faster_belts') && g.completedResearch.has('faster_machines') },
   { id: 'all_research', name: 'Omniscient', desc: 'Complete all research', check: g => g.completedResearch.size >= Object.keys(RESEARCH_TREE).length },
   { id: 'hoarder', name: 'Hoarder', desc: 'Have 500 items in inventory', check: g => Object.values(g.inventory).reduce((a,b) => a+b, 0) >= 500 },
+  { id: 'secret_rainbow', name: 'Prismatic', desc: 'Discover the Rainbow (secret recipe)', check: g => g.everProduced?.has('rainbow') },
+  { id: 'secret_dust', name: 'Philosopher', desc: "Discover Philosopher's Dust", check: g => g.everProduced?.has('philosophers_dust') },
+  { id: 'combo_master', name: 'Combo Master', desc: 'Reach a 50x crafting combo', check: g => (g.comboBestStreak || 0) >= 50 },
+  { id: 'daily_done', name: 'Daily Player', desc: 'Complete a Daily Challenge', check: g => g.challengeRecords && Object.keys(g.challengeRecords).some(k => k.startsWith('daily_')) },
 ];
 
 // ============================================================
@@ -4997,7 +5009,13 @@ window.addEventListener('load', () => {
           if (isNewDiscovery) {
             const item = ITEMS[b.outputBuffer];
             this._discoveryFlash = 0.4;
-            this.notifications.add(`NEW DISCOVERY: ${item?.name}! (Tier ${item?.tier})`, item?.color || '#fd0');
+            const isSecret = ['rainbow', 'philosophers_dust'].includes(b.outputBuffer);
+            const prefix = isSecret ? 'SECRET DISCOVERY' : 'NEW DISCOVERY';
+            this.notifications.add(`${prefix}: ${item?.name}! (Tier ${item?.tier})`, item?.color || '#fd0');
+            if (isSecret) {
+              this.notifications.add('You found a hidden recipe through experimentation!', '#f4f');
+              this._discoveryFlash = 0.8; // extra flash for secrets
+            }
             if (this.floatingTexts) {
               this.floatingTexts.add(
                 b.x * TILE_SIZE + b.size * TILE_SIZE / 2,

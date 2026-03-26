@@ -1757,10 +1757,14 @@ class Game {
 
     // Effects
     this.audio.play('place');
+    // Camera micro-shake for large buildings
+    if (size >= 2) {
+      this._cameraShake = { intensity: size * 1.5, duration: 0.15 };
+    }
     this.particles.emit(
       tx * TILE_SIZE + TILE_SIZE/2,
       ty * TILE_SIZE + TILE_SIZE/2,
-      def.color, 3
+      def.color, 3 + size
     );
     this.minimapDirty = true;
 
@@ -5144,6 +5148,18 @@ window.addEventListener('load', () => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     this.camera.applyTransform(ctx);
+
+    // Camera shake effect
+    if (this._cameraShake) {
+      this._cameraShake.duration -= (this.lastRawDt || 0.016);
+      if (this._cameraShake.duration > 0) {
+        const i = this._cameraShake.intensity;
+        ctx.translate((Math.random() - 0.5) * i, (Math.random() - 0.5) * i);
+      } else {
+        this._cameraShake = null;
+      }
+    }
+
     const bounds = this.camera.getVisibleBounds();
 
     this.drawTiles(ctx, bounds);

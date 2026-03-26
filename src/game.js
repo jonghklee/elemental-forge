@@ -1411,8 +1411,25 @@ class Game {
         this.lastPlacedTile = `${tile.x},${tile.y}`;
         this.lastPlacedTileCoord = { x: tile.x, y: tile.y };
       } else {
-        // Select/inspect building
+        // Ctrl+click: copy building type & settings
         const tile = this.camera.tileAt(sx, sy);
+        if (e.ctrlKey) {
+          let b = this.world.getBuilding(tile.x, tile.y);
+          if (b && b.ref) b = this.world.getBuilding(...b.ref.split(',').map(Number));
+          if (b) {
+            this.selectedBuilding = b.type;
+            this.buildDirection = b.direction;
+            this._copiedSettings = {
+              lockedRecipe: b.lockedRecipe,
+              filterItem: b.filterItem,
+            };
+            this.updateBuildPanel();
+            this.notifications.add(`Copied: ${BUILDINGS[b.type]?.name} (Ctrl+click to paste settings)`, '#4af');
+          }
+          return;
+        }
+
+        // Select/inspect building
         const b = this.world.getBuilding(tile.x, tile.y);
         if (b && !b.ref) {
           this.selectEntity(b);
@@ -1661,6 +1678,12 @@ class Game {
           break;
         }
       }
+    }
+
+    // Apply copied settings
+    if (this._copiedSettings) {
+      if (this._copiedSettings.lockedRecipe) building.lockedRecipe = this._copiedSettings.lockedRecipe;
+      if (this._copiedSettings.filterItem) building.filterItem = this._copiedSettings.filterItem;
     }
 
     this.world.setBuilding(tx, ty, building);
@@ -5186,7 +5209,7 @@ window.addEventListener('load', () => {
 
   origProto.drawSettingsPanel = function(ctx) {
     const w = 400;
-    const h = 300;
+    const h = 420;
     const x = this.canvas.width / 2 - w / 2;
     const y = this.canvas.height / 2 - h / 2;
 
@@ -5249,7 +5272,38 @@ window.addEventListener('load', () => {
     ctx.fillStyle = '#f66';
     ctx.fillText('Delete Save Data', x + w/2, cy + 20);
     this._settingDeleteBtn = { x: x + w/2 - 80, y: cy, w: 160, h: 30 };
-    cy += 50;
+    cy += 40;
+
+    // Save slots
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#668';
+    ctx.fillText('Save Slots', x + w/2, cy);
+    cy += 18;
+
+    this._saveSlotBtns = [];
+    for (let i = 1; i <= 3; i++) {
+      const slotKey = `elemental_forge_slot_${i}`;
+      const hasSlot = !!localStorage.getItem(slotKey);
+      const btnX = x + 20 + (i - 1) * 120;
+
+      ctx.fillStyle = hasSlot ? 'rgba(40,60,40,0.6)' : 'rgba(40,40,60,0.4)';
+      ctx.strokeStyle = hasSlot ? 'rgba(80,150,80,0.4)' : 'rgba(80,80,120,0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(btnX, cy, 110, 40, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.fillStyle = hasSlot ? '#8a8' : '#666';
+      ctx.fillText(`Slot ${i}`, btnX + 55, cy + 15);
+      ctx.font = '9px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#555';
+      ctx.fillText(hasSlot ? 'Load / Save' : 'Empty - Save', btnX + 55, cy + 30);
+
+      this._saveSlotBtns.push({ x: btnX, y: cy, w: 110, h: 40, slot: i, key: slotKey, hasData: hasSlot });
+    }
+    cy += 55;
 
     ctx.font = '11px "Segoe UI", sans-serif';
     ctx.fillStyle = '#555';
@@ -5403,6 +5457,7 @@ window.addEventListener('load', () => {
       ['Ctrl+Z', 'Undo last placement/removal'],
       ['Right-drag', 'Mass delete buildings'],
       ['Click minimap', 'Jump camera to location'],
+      ['Ctrl+click', 'Copy building type & settings'],
       ['Click building', 'Inspect / set recipe / upgrade'],
       ['Click contract', 'Start contract challenge'],
     ];
@@ -6235,6 +6290,39 @@ window.addEventListener('load', () => {
           location.reload();
         }
         return;
+      }
+      // Save slot clicks
+      if (this._saveSlotBtns) {
+        for (const slot of this._saveSlotBtns) {
+          if (inBtn(slot)) {
+            if (slot.hasData) {
+              const choice = confirm(`Slot ${slot.slot} has data.\nOK = Load this slot\nCancel = Overwrite with current save`);
+              if (choice) {
+                // Load from slot
+                const data = localStorage.getItem(slot.key);
+                if (data) {
+                  localStorage.setItem('elemental_forge_save', data);
+                  location.reload();
+                }
+              } else {
+                // Save to slot
+                const current = localStorage.getItem('elemental_forge_save');
+                if (current) {
+                  localStorage.setItem(slot.key, current);
+                  this.notifications.add(`Saved to Slot ${slot.slot}`, '#4f4');
+                }
+              }
+            } else {
+              // Save to empty slot
+              const current = localStorage.getItem('elemental_forge_save');
+              if (current) {
+                localStorage.setItem(slot.key, current);
+                this.notifications.add(`Saved to Slot ${slot.slot}`, '#4f4');
+              }
+            }
+            return;
+          }
+        }
       }
     }
 

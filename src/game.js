@@ -1408,6 +1408,13 @@ class Game {
 
   onWheel(e) {
     e.preventDefault();
+
+    // Encyclopedia scroll
+    if (this.showEncyclopedia) {
+      this.encyclopediaScroll = Math.max(0, (this.encyclopediaScroll || 0) + (e.deltaY > 0 ? 1 : -1));
+      return;
+    }
+
     const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1;
     this.camera.targetZoom = Math.max(
       this.camera.minZoom,
@@ -4698,6 +4705,16 @@ window.addEventListener('load', () => {
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
 
+    // Follow mode indicator
+    if (this.followMode) {
+      ctx.font = '12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#4af';
+      ctx.textAlign = 'center';
+      const ftName = this.followTarget ? (BUILDINGS[this.followTarget.type]?.name || this.followTarget.type) : '?';
+      ctx.fillText(`Following: ${ftName} at (${this.followTarget?.x},${this.followTarget?.y})  |  Press F to stop`, canvas.width / 2, canvas.height - 135);
+      ctx.textAlign = 'left';
+    }
+
     // Singularity celebration overlay
     if (this.celebrationActive) {
       this.celebrationTime += (this.lastRawDt || 0.016);
@@ -4972,6 +4989,7 @@ window.addEventListener('load', () => {
       ['Shift+drag', 'Blueprint: select area to copy'],
       ['Ctrl+V', 'Blueprint: paste copied buildings'],
       ['E', 'Recipe Encyclopedia'],
+      ['F', 'Follow mode (select building first)'],
       ['Ctrl+Z', 'Undo last placement/removal'],
       ['Right-drag', 'Mass delete buildings'],
       ['Click minimap', 'Jump camera to location'],
@@ -5633,6 +5651,18 @@ window.addEventListener('load', () => {
       this.showHelpPanel = !this.showHelpPanel;
       return;
     }
+    // Follow mode - track items through factory
+    if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !this.showTitleScreen) {
+      if (this.followMode) {
+        this.followMode = false;
+        this.notifications.add('Follow mode disabled', '#888');
+      } else if (this.selectedEntity) {
+        this.followMode = true;
+        this.followTarget = this.selectedEntity;
+        this.notifications.add(`Following: ${BUILDINGS[this.selectedEntity.type]?.name}`, '#4af');
+      }
+      return;
+    }
     if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !this.showTitleScreen) {
       this.showEncyclopedia = !this.showEncyclopedia;
       this.encyclopediaTab = -1;
@@ -5880,6 +5910,24 @@ Game.prototype.update = function(dt) {
   if (this.keys['d'] || this.keys['arrowright'])  this.camera.x += camSpeed * dt;
 
   this.camera.update();
+
+  // Follow mode - smoothly track a building
+  if (this.followMode && this.followTarget) {
+    const ft = this.followTarget;
+    const targetX = ft.x * TILE_SIZE + (ft.size || 1) * TILE_SIZE / 2;
+    const targetY = ft.y * TILE_SIZE + (ft.size || 1) * TILE_SIZE / 2;
+    this.camera.x += (targetX - this.camera.x) * 0.05;
+    this.camera.y += (targetY - this.camera.y) * 0.05;
+
+    // Auto-follow output chain: when output is pushed, follow the next building
+    if (ft.type === 'conveyor' && !ft.outputBuffer) {
+      const dir = DIR[ft.direction];
+      const next = this.world.getBuilding(ft.x + dir.x, ft.y + dir.y);
+      if (next && !next.ref) {
+        this.followTarget = next;
+      }
+    }
+  }
 
   // Use ascension-aware multipliers
   const extractorMul = this.getExtractorSpeedMul ? this.getExtractorSpeedMul() :

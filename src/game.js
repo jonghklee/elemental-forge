@@ -3080,21 +3080,29 @@ class Game {
   // CONTRACTS SYSTEM - repeatable production challenges
   // ============================================================
   generateContract() {
-    const tier = Math.min(4, Math.floor(this.stats.researchCompleted / 5));
-    const items = Object.entries(ITEMS).filter(([k, v]) => v.tier <= tier + 1 && v.tier >= Math.max(0, tier - 1));
+    // Mix of tiers: 40% easy (0-1), 35% medium (1-2), 25% hard (2+)
+    const maxTier = Math.min(4, Math.floor(this.stats.researchCompleted / 5));
+    const roll = Math.random();
+    let targetTier;
+    if (roll < 0.4) targetTier = Math.min(1, maxTier);
+    else if (roll < 0.75) targetTier = Math.min(2, maxTier);
+    else targetTier = maxTier;
+
+    const items = Object.entries(ITEMS).filter(([k, v]) => v.tier === targetTier);
     if (items.length === 0) return null;
 
     const [itemId, itemDef] = items[Math.floor(Math.random() * items.length)];
-    const baseAmount = [10, 20, 15, 10, 5, 3][itemDef.tier] || 10;
+    const baseAmount = [20, 15, 10, 8, 5, 3][itemDef.tier] || 10;
     const amount = baseAmount + Math.floor(Math.random() * baseAmount);
-    const timeLimit = 120 + itemDef.tier * 60 + Math.floor(Math.random() * 120); // seconds
+    const timeLimit = 180 + itemDef.tier * 90 + Math.floor(Math.random() * 120);
 
-    // Reward: items from higher tier
-    const rewardItems = Object.entries(ITEMS).filter(([k, v]) => v.tier === Math.min(5, itemDef.tier + 1));
+    // Reward: items from same or higher tier
+    const rewardTier = Math.min(5, itemDef.tier + 1);
+    const rewardItems = Object.entries(ITEMS).filter(([k, v]) => v.tier === rewardTier);
     const [rewardId] = rewardItems.length > 0
       ? rewardItems[Math.floor(Math.random() * rewardItems.length)]
       : [itemId];
-    const rewardAmount = Math.max(1, Math.floor(amount / (itemDef.tier + 2)));
+    const rewardAmount = Math.max(1, Math.ceil(amount / (itemDef.tier + 2)));
 
     return {
       id: Date.now(),
@@ -3271,6 +3279,7 @@ class Game {
   gameLoop(time) {
     const dt = Math.min((time - this.lastTime) / 1000, 0.1); // cap at 100ms
     this.lastTime = time;
+    this.lastRawDt = dt;
     this.frame++;
 
     // FPS counter
@@ -3672,6 +3681,12 @@ window.addEventListener('load', () => {
 
     // Tutorial progression
     this.updateTutorial();
+
+    // Contracts
+    if (this.contracts && !this.paused) {
+      const contractDt = (this.lastRawDt || 0.016) * this.gameSpeed;
+      this.updateContracts(contractDt);
+    }
   };
 
   // Enhanced extractor

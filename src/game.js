@@ -312,6 +312,17 @@ const BUILDINGS = {
     outputSlots: 1,
     inputSlots: 0,
   },
+  inserter: {
+    name: 'Inserter',
+    desc: 'Grabs items from behind and places them in front',
+    size: 1,
+    cost: { metal: 3 },
+    color: '#668844',
+    icon: 'I',
+    category: 'logistics',
+    key: 'i',
+    research: 'logistics',
+  },
   filter_splitter: {
     name: 'Filter Splitter',
     desc: 'Sends matching items forward, others to the side',
@@ -1758,6 +1769,9 @@ class Game {
         case 'filter_splitter':
           this.updateFilterSplitter(b, dt, beltMul);
           break;
+        case 'inserter':
+          this.updateInserter(b, dt);
+          break;
       }
     }
 
@@ -2082,6 +2096,58 @@ class Game {
     }
   }
 
+  updateInserter(b, dt) {
+    // Inserter: grabs from source (behind) and places in target (front)
+    const dir = DIR[b.direction];
+    const srcX = b.x - dir.x;
+    const srcY = b.y - dir.y;
+    const dstX = b.x + dir.x;
+    const dstY = b.y + dir.y;
+
+    if (b.heldItem) {
+      // Try to insert held item into destination
+      const dst = this.world.getBuilding(dstX, dstY);
+      if (dst) {
+        const target = dst.ref ? this.world.getBuilding(...dst.ref.split(',').map(Number)) : dst;
+        if (this.tryInsertItem(target, b.heldItem, dstX, dstY)) {
+          b.heldItem = null;
+          b.swingPhase = 0;
+        }
+      }
+      return;
+    }
+
+    // Try to grab from source
+    b.grabTimer = (b.grabTimer || 0) + dt;
+    const upgMul = this.getBuildingSpeedMultiplier ? this.getBuildingSpeedMultiplier(b) : 1;
+    if (b.grabTimer < 0.8 * upgMul) return;
+    b.grabTimer = 0;
+
+    const src = this.world.getBuilding(srcX, srcY);
+    if (!src) return;
+    const source = src.ref ? this.world.getBuilding(...src.ref.split(',').map(Number)) : src;
+    if (!source) return;
+
+    // Grab from different source types
+    if (source.outputBuffer) {
+      b.heldItem = source.outputBuffer;
+      source.outputBuffer = null;
+      b.swingPhase = 1;
+    } else if (source.type === 'storage' && source.storedCount > 0) {
+      // Grab from storage
+      for (const [item, count] of Object.entries(source.stored || {})) {
+        if (count > 0) {
+          b.heldItem = item;
+          source.stored[item]--;
+          source.storedCount--;
+          if (source.stored[item] <= 0) delete source.stored[item];
+          b.swingPhase = 1;
+          break;
+        }
+      }
+    }
+  }
+
   updateFilterSplitter(b, dt, speedMul) {
     if (!b.outputBuffer) return;
 
@@ -2201,6 +2267,9 @@ class Game {
           return true;
         }
         return false;
+
+      case 'inserter':
+        return false; // inserters don't accept items from conveyors
 
       default:
         return false;
@@ -3286,6 +3355,9 @@ class Game {
         case 'infinite_well':
           this.drawInfiniteWell(ctx, b, px, py);
           break;
+        case 'inserter':
+          this.drawInserter(ctx, b, px, py);
+          break;
         case 'filter_splitter':
           this.drawFilterSplitter(ctx, b, px, py);
           break;
@@ -3678,6 +3750,53 @@ class Game {
     ctx.textAlign = 'center';
     ctx.fillText('∞', px + TILE_SIZE/2, py + TILE_SIZE/2 + 6);
     ctx.textAlign = 'left';
+
+    this.drawDirectionArrow(ctx, b, px, py, TILE_SIZE);
+  }
+
+  drawInserter(ctx, b, px, py) {
+    const dir = DIR[b.direction];
+    const cx = px + TILE_SIZE/2;
+    const cy = py + TILE_SIZE/2;
+
+    // Arm animation
+    const phase = b.swingPhase || 0;
+    const armAngle = Math.atan2(dir.y, dir.x);
+    const swingOffset = phase > 0 ? Math.sin(this.totalTime * 8) * 0.3 : 0;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(armAngle + swingOffset);
+
+    // Base circle
+    ctx.fillStyle = '#556633';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Arm
+    ctx.strokeStyle = '#88aa44';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-8, 0);
+    ctx.lineTo(12, 0);
+    ctx.stroke();
+
+    // Grabber
+    ctx.strokeStyle = '#aacc66';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(12, -4);
+    ctx.lineTo(15, 0);
+    ctx.lineTo(12, 4);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Show held item
+    if (b.heldItem) {
+      this.drawItem(ctx, b.heldItem, cx + dir.x * 6, cy + dir.y * 6);
+    }
 
     this.drawDirectionArrow(ctx, b, px, py, TILE_SIZE);
   }
@@ -5219,6 +5338,7 @@ window.addEventListener('load', () => {
       ['Shift+drag', 'Blueprint: select area to copy'],
       ['Ctrl+V', 'Blueprint: paste copied buildings'],
       ['E', 'Recipe Encyclopedia'],
+      ['I', 'Inserter (grab & place between buildings)'],
       ['F', 'Follow mode (select building first)'],
       ['Ctrl+Z', 'Undo last placement/removal'],
       ['Right-drag', 'Mass delete buildings'],
@@ -5781,6 +5901,7 @@ window.addEventListener('load', () => {
         lockedRecipe: b.lockedRecipe || null,
         upgradeLevel: b.upgradeLevel || 0,
         filterItem: b.filterItem || null,
+        heldItem: b.heldItem || null,
       })),
       tileAmounts: this.world.tiles.reduce((acc, tile, i) => {
         if (tile && tile.resource) acc[i] = tile.amount;
@@ -5998,6 +6119,7 @@ window.addEventListener('load', () => {
       case '9': this.selectBuildingType('storage'); break;
       case '0': this.selectBuildingType('research_lab'); break;
       case 'x': if (!e.ctrlKey) this.selectBuildingType('trash'); break;
+      case 'i': if (!e.ctrlKey) this.selectBuildingType('inserter'); break;
       case ' ':
         e.preventDefault();
         this.paused = !this.paused;
@@ -6263,6 +6385,7 @@ Game.prototype.update = function(dt) {
       case 'trash': this.updateTrash(b, dt); break;
       case 'infinite_well': this.updateInfiniteWell(b, dt, extractorMul); break;
       case 'filter_splitter': this.updateFilterSplitter(b, dt, beltMul); break;
+      case 'inserter': this.updateInserter(b, dt); break;
     }
   }
 

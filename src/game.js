@@ -2152,7 +2152,7 @@ class Game {
     }
 
     if (b.type === 'storage') {
-      html += `<p>Stored: ${b.storedCount} / ${BUILDINGS.storage.capacity}</p>`;
+      html += `<p>Stored: ${b.storedCount} / ${(BUILDINGS.storage.capacity || 100) * (this.getBuildingCapacityMultiplier ? this.getBuildingCapacityMultiplier(b) : 1)}</p>`;
       for (const [item, count] of Object.entries(b.stored || {})) {
         if (count > 0) {
           html += `<p style="margin-left:8px;"><span style="color:${ITEMS[item]?.color}">${ITEMS[item]?.name}</span>: ${count}</p>`;
@@ -3148,8 +3148,15 @@ class Game {
       }
     }
 
-    // Clean up and generate new contracts
-    this.contracts = this.contracts.filter(c => !c.failed);
+    // Clean up completed/failed contracts after a delay
+    this.contracts = this.contracts.filter(c => {
+      if (c.failed) return false;
+      if (c.completed) {
+        c._completedTimer = (c._completedTimer || 3) - dt;
+        return c._completedTimer > 0; // Show "Completed!" for 3 seconds
+      }
+      return true;
+    });
     while (this.contracts.length < 3) {
       const newContract = this.generateContract();
       if (newContract) this.contracts.push(newContract);
@@ -4066,7 +4073,7 @@ window.addEventListener('load', () => {
           }
         }
         if (main.type === 'storage') {
-          lines.push({ text: `Stored: ${main.storedCount}/${BUILDINGS.storage.capacity}`, color: '#aaa' });
+          lines.push({ text: `Stored: ${main.storedCount}/${(BUILDINGS.storage.capacity || 100) * (this.getBuildingCapacityMultiplier ? this.getBuildingCapacityMultiplier(main) : 1)}`, color: '#aaa' });
         }
       }
     } else if (tile && tile.resource && tile.amount > 0) {

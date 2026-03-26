@@ -1236,6 +1236,22 @@ class Game {
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('keydown', (e) => this.onKeyDown(e));
     document.addEventListener('keyup', (e) => this.onKeyUp(e));
+
+    // Clickable minimap
+    this.minimapCanvas.addEventListener('mousedown', (e) => {
+      const rect = this.minimapCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const scaleX = WORLD_WIDTH / 180;
+      const scaleY = WORLD_HEIGHT / 180;
+      this.camera.x = mx * scaleX * TILE_SIZE;
+      this.camera.y = my * scaleY * TILE_SIZE;
+    });
+    this.minimapCanvas.style.cursor = 'pointer';
+
+    // Undo history
+    this.undoStack = [];
+    this.maxUndoSize = 50;
   }
 
   onMouseDown(e) {
@@ -1267,6 +1283,8 @@ class Game {
       }
       const tile = this.camera.tileAt(sx, sy);
       this.removeBuildingAt(tile.x, tile.y);
+      this.rightDragDeleting = true;
+      this.lastDeletedTile = `${tile.x},${tile.y}`;
       return;
     }
 
@@ -1322,6 +1340,15 @@ class Game {
         this.lastPlacedTile = key;
       }
     }
+
+    // Right-drag deleting
+    if (this.rightDragDeleting) {
+      const key = `${tile.x},${tile.y}`;
+      if (key !== this.lastDeletedTile) {
+        this.removeBuildingAt(tile.x, tile.y);
+        this.lastDeletedTile = key;
+      }
+    }
   }
 
   onMouseUp(e) {
@@ -1329,6 +1356,8 @@ class Game {
     this.dragStart = null;
     this.dragPlacing = false;
     this.lastPlacedTile = null;
+    this.rightDragDeleting = false;
+    this.lastDeletedTile = null;
   }
 
   onWheel(e) {
@@ -1499,6 +1528,12 @@ class Game {
     this.stats.buildingsPlaced++;
     if (this.selectedBuilding === 'conveyor') this.stats.beltsPlaced++;
 
+    // Track for undo
+    if (this.undoStack) {
+      this.undoStack.push({ action: 'place', type: this.selectedBuilding, x: tx, y: ty, direction: this.buildDirection });
+      if (this.undoStack.length > this.maxUndoSize) this.undoStack.shift();
+    }
+
     // Effects
     this.audio.play('place');
     this.particles.emit(
@@ -1551,6 +1586,12 @@ class Game {
         pair.pairY = null;
         pair.isEntrance = true;
       }
+    }
+
+    // Track for undo
+    if (this.undoStack && removed) {
+      this.undoStack.push({ action: 'remove', building: removed, x: removed.x, y: removed.y });
+      if (this.undoStack.length > this.maxUndoSize) this.undoStack.shift();
     }
 
     this.audio.play('remove');
@@ -2270,6 +2311,29 @@ class Game {
   // ============================================================
   // ENTITY SELECTION / SIDE PANEL
   // ============================================================
+  // Undo last action
+  performUndo() {
+    if (!this.undoStack || this.undoStack.length === 0) return;
+    const action = this.undoStack.pop();
+
+    if (action.action === 'place') {
+      // Undo a placement: remove the building
+      this.removeBuildingAt(action.x, action.y);
+      // Remove the undo entry that removeBuildingAt just added
+      if (this.undoStack.length > 0) this.undoStack.pop();
+      this.notifications.add('Undo: building removed', '#aaa');
+    } else if (action.action === 'remove') {
+      // Undo a removal: re-place the building
+      const b = action.building;
+      if (this.world.canPlace(b.x, b.y, b.size || 1)) {
+        this.world.setBuilding(b.x, b.y, b);
+        this.buildings.push(b);
+        this.notifications.add('Undo: building restored', '#aaa');
+        this.minimapDirty = true;
+      }
+    }
+  }
+
   // World events
   updateWorldEvents(dt) {
     // Decrement active event
@@ -4479,6 +4543,9 @@ window.addEventListener('load', () => {
       ['F1 / ?', 'This help panel'],
       ['Shift+drag', 'Blueprint: select area to copy'],
       ['Ctrl+V', 'Blueprint: paste copied buildings'],
+      ['Ctrl+Z', 'Undo last placement/removal'],
+      ['Right-drag', 'Mass delete buildings'],
+      ['Click minimap', 'Jump camera to location'],
       ['Click building', 'Inspect / set recipe / upgrade'],
       ['Click contract', 'Start contract challenge'],
     ];
@@ -5089,6 +5156,13 @@ window.addEventListener('load', () => {
   const origOnKeyDown = origProto.onKeyDown;
   origProto.onKeyDown = function(e) {
     this.keys[e.key.toLowerCase()] = true;
+
+    // Undo
+    if (e.ctrlKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      this.performUndo();
+      return;
+    }
 
     // Blueprint hotkeys
     if (e.ctrlKey && e.key.toLowerCase() === 'c') {

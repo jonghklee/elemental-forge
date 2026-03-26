@@ -2533,6 +2533,10 @@ class Game {
     this.activeResearch = null;
     this.audio.play('research');
     this.notifications.add(`Research complete: ${RESEARCH_TREE[id].name}!`, '#4f4');
+
+    // Screen flash effect for research
+    this._researchFlash = 0.3;
+
     this.updateBuildPanel();
     this.updateResearchPanel();
 
@@ -4872,7 +4876,22 @@ window.addEventListener('load', () => {
         if (this.productionTracker) {
           this.productionTracker.record(b.outputBuffer, 'craft');
           this.everProduced = this.everProduced || new Set();
+          const isNewDiscovery = !this.everProduced.has(b.outputBuffer);
           this.everProduced.add(b.outputBuffer);
+          // New item discovery celebration
+          if (isNewDiscovery) {
+            const item = ITEMS[b.outputBuffer];
+            this._discoveryFlash = 0.4;
+            this.notifications.add(`NEW DISCOVERY: ${item?.name}! (Tier ${item?.tier})`, item?.color || '#fd0');
+            if (this.floatingTexts) {
+              this.floatingTexts.add(
+                b.x * TILE_SIZE + b.size * TILE_SIZE / 2,
+                b.y * TILE_SIZE - 20,
+                `NEW: ${item?.name}!`,
+                '#fd0', 16
+              );
+            }
+          }
           this.productionCounts = this.productionCounts || {};
           this.productionCounts[b.outputBuffer] = (this.productionCounts[b.outputBuffer] || 0) + 1;
           if (this.recordProductionForContracts) this.recordProductionForContracts(b.outputBuffer);
@@ -5164,6 +5183,20 @@ window.addEventListener('load', () => {
       const ftName = this.followTarget ? (BUILDINGS[this.followTarget.type]?.name || this.followTarget.type) : '?';
       ctx.fillText(`Following: ${ftName} at (${this.followTarget?.x},${this.followTarget?.y})  |  Press F to stop`, canvas.width / 2, canvas.height - 135);
       ctx.textAlign = 'left';
+    }
+
+    // Research flash
+    if (this._researchFlash > 0) {
+      this._researchFlash -= (this.lastRawDt || 0.016);
+      ctx.fillStyle = `rgba(80,255,80,${this._researchFlash * 0.5})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // New item discovery flash
+    if (this._discoveryFlash > 0) {
+      this._discoveryFlash -= (this.lastRawDt || 0.016);
+      ctx.fillStyle = `rgba(255,200,50,${this._discoveryFlash * 0.4})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
     // Singularity celebration overlay
@@ -5716,6 +5749,34 @@ window.addEventListener('load', () => {
         ctx.fillText(label, cx, py - 3);
         ctx.textAlign = 'left';
       }
+    }
+
+    // Factory efficiency summary
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    let active = 0, blocked = 0, starved = 0, total = 0;
+    for (const b of this.buildings) {
+      if (['furnace','refinery','synthesizer','research_lab'].includes(b.type)) {
+        total++;
+        if (b.processing) active++;
+        else if (b.outputBuffer) blocked++;
+        else if (b.inputBuffer.length === 0) starved++;
+      }
+    }
+    if (total > 0) {
+      const efficiency = Math.round(active / total * 100);
+      const ex = this.canvas.width - 195;
+      ctx.fillStyle = 'rgba(10,10,30,0.85)';
+      ctx.beginPath();
+      ctx.roundRect(ex, 54, 185, 52, 6);
+      ctx.fill();
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = efficiency >= 70 ? '#4f4' : efficiency >= 40 ? '#fa0' : '#f44';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Factory: ${efficiency}% efficient`, ex + 92, 72);
+      ctx.font = '10px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#888';
+      ctx.fillText(`${active} active | ${blocked} blocked | ${starved} idle`, ex + 92, 88);
+      ctx.textAlign = 'left';
     }
   };
 

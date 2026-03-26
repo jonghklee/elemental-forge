@@ -4791,10 +4791,11 @@ class BlueprintSystem {
 // ============================================================
 class ProductionTracker {
   constructor() {
-    this.history = []; // { time, item, type: 'extract'|'craft' }
-    this.rates = {};   // items per minute by item type
+    this.history = [];
+    this.rates = {};
     this.lastCalcTime = 0;
-    this.windowSize = 60; // 60 second window for rate calculation
+    this.windowSize = 60;
+    this.rateSnapshots = []; // total rate per minute over time (for chart)
   }
 
   record(item, type) {
@@ -4826,6 +4827,13 @@ class ProductionTracker {
     // Convert to per-minute
     for (const key of Object.keys(this.rates)) {
       this.rates[key] = Math.round(this.rates[key] * 60 / this.windowSize * 10) / 10;
+    }
+
+    // Save rate snapshot for chart (every 10 seconds)
+    const totalRate = this.getTotalRate();
+    if (this.rateSnapshots.length === 0 || now - (this.rateSnapshots[this.rateSnapshots.length-1]?.t || 0) > 10) {
+      this.rateSnapshots.push({ t: now, r: totalRate });
+      if (this.rateSnapshots.length > 60) this.rateSnapshots.shift(); // keep 10 minutes
     }
   }
 
@@ -6735,7 +6743,7 @@ window.addEventListener('load', () => {
 
   origProto.drawStatsPanel = function(ctx) {
     const w = 400;
-    const h = 520;
+    const h = 560;
     const x = this.canvas.width / 2 - w / 2;
     const y = this.canvas.height / 2 - h / 2;
 
@@ -6803,7 +6811,32 @@ window.addEventListener('load', () => {
         ctx.fillText(`${rate}/min`, x + w - 20, currentY);
         ctx.textAlign = 'left';
         currentY += 18;
-        if (currentY > y + h - 30) break;
+        if (currentY > y + h - 120) break;
+      }
+
+      // Mini production chart
+      const snaps = this.productionTracker.rateSnapshots || [];
+      if (snaps.length > 2) {
+        currentY += 8;
+        const cW = w - 40, cH = 35, cX = x + 20, cY = currentY;
+        ctx.fillStyle = 'rgba(20,20,40,0.5)';
+        ctx.fillRect(cX, cY, cW, cH);
+        const maxR = Math.max(1, ...snaps.map(s => s.r));
+        ctx.strokeStyle = '#4af';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < snaps.length; i++) {
+          const sx2 = cX + (i / (snaps.length - 1)) * cW;
+          const sy2 = cY + cH - (snaps[i].r / maxR) * (cH - 2);
+          i === 0 ? ctx.moveTo(sx2, sy2) : ctx.lineTo(sx2, sy2);
+        }
+        ctx.stroke();
+        ctx.font = '7px sans-serif';
+        ctx.fillStyle = '#445';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(maxR)}/m`, cX + cW, cY - 1);
+        ctx.textAlign = 'left';
+        currentY += cH + 8;
       }
     }
 

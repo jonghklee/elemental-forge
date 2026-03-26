@@ -1186,6 +1186,10 @@ class Game {
     this.floatingTexts = new FloatingTextSystem();
     this.notifications = new NotificationSystem();
 
+    // Recipe cache (rebuilt when research changes)
+    this._recipeCache = {};
+    this._recipeCacheResearchCount = -1;
+
     // Auto-research
     this.autoResearchEnabled = false;
 
@@ -2294,9 +2298,8 @@ class Game {
         if (target.inputBuffer.length >= maxInputs) return false;
         // Check if this item could be part of any valid recipe
         const testBuffer = [...target.inputBuffer, item];
-        const possibleRecipes = RECIPES.filter(r => {
-          if (r.machine !== target.type) return false;
-          if (r.research && !this.completedResearch.has(r.research)) return false;
+        const allRecipes = this.getRecipesForMachine ? this.getRecipesForMachine(target.type) : RECIPES.filter(r => r.machine === target.type);
+        const possibleRecipes = allRecipes.filter(r => {
           if (target.lockedRecipe && r.output !== target.lockedRecipe) return false;
           // Check if testBuffer items are a subset of recipe inputs
           const needed = [...r.inputs];
@@ -2625,6 +2628,21 @@ class Game {
         this.minimapDirty = true;
       }
     }
+  }
+
+  // Recipe cache - rebuild when research count changes
+  getRecipesForMachine(machineType) {
+    const currentCount = this.completedResearch.size;
+    if (currentCount !== this._recipeCacheResearchCount) {
+      this._recipeCache = {};
+      this._recipeCacheResearchCount = currentCount;
+    }
+    if (!this._recipeCache[machineType]) {
+      this._recipeCache[machineType] = RECIPES.filter(r =>
+        r.machine === machineType && (!r.research || this.completedResearch.has(r.research))
+      );
+    }
+    return this._recipeCache[machineType];
   }
 
   // World events
@@ -3249,9 +3267,9 @@ class Game {
         const tile = this.world.getTile(x, y);
         const hasBuilding = this.world.getBuilding(x, y);
 
-        // Base terrain with subtle variation
-        const rng = new SeededRandom(x * 7919 + y * 6271);
-        const terrainVar = rng.next() * 0.06;
+        // Base terrain with subtle variation (fast hash instead of SeededRandom)
+        const hash = ((x * 7919 + y * 6271) * 16807 % 2147483647) / 2147483647;
+        const terrainVar = hash * 0.06;
         const r = Math.floor(26 + terrainVar * 30);
         const g = Math.floor(26 + terrainVar * 25);
         const b2 = Math.floor(46 + terrainVar * 20);
@@ -3267,28 +3285,25 @@ class Game {
 
         // Terrain decorations (when no building)
         if (showDecorations && !hasBuilding && !tile) {
-          const decoChance = rng.next();
+          const decoHash = ((x * 3571 + y * 1237) * 16807 % 2147483647) / 2147483647;
+          const decoChance = decoHash;
           if (decoChance < 0.08) {
             // Small grass tufts
             ctx.strokeStyle = 'rgba(40,60,35,0.4)';
             ctx.lineWidth = 1;
-            const gx = px + rng.int(8, TILE_SIZE - 8);
-            const gy = py + rng.int(8, TILE_SIZE - 8);
+            const gx = px + 8 + (hash * TILE_SIZE * 0.6) % (TILE_SIZE - 16);
+            const gy = py + 8 + (decoHash * TILE_SIZE * 0.7) % (TILE_SIZE - 16);
             for (let i = 0; i < 3; i++) {
-              const angle = -Math.PI/2 + (rng.next() - 0.5) * 0.8;
-              const len = 4 + rng.next() * 4;
               ctx.beginPath();
               ctx.moveTo(gx + i * 3, gy);
-              ctx.lineTo(gx + i * 3 + Math.cos(angle) * len, gy + Math.sin(angle) * len);
+              ctx.lineTo(gx + i * 3 - 1, gy - 5 - i * 2);
               ctx.stroke();
             }
           } else if (decoChance < 0.12) {
-            // Small pebbles
+            // Small pebble
             ctx.fillStyle = 'rgba(50,50,65,0.3)';
-            const px2 = px + rng.int(10, TILE_SIZE - 10);
-            const py2 = py + rng.int(10, TILE_SIZE - 10);
             ctx.beginPath();
-            ctx.arc(px2, py2, 2 + rng.next() * 2, 0, Math.PI * 2);
+            ctx.arc(px + 10 + hash * 28, py + 10 + decoHash * 28, 2 + hash * 2, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -3317,11 +3332,12 @@ class Game {
           ctx.globalAlpha = 0.4 + intensity * 0.6;
 
           const dotCount = Math.ceil(intensity * 6);
-          const rng2 = new SeededRandom(x * 1000 + y);
           for (let i = 0; i < dotCount; i++) {
-            const dx = rng2.int(4, TILE_SIZE - 8);
-            const dy = rng2.int(4, TILE_SIZE - 8);
-            const ds = rng2.int(3, 7);
+            const dh = ((x * 1000 + y + i * 7717) * 16807 % 2147483647) / 2147483647;
+            const dh2 = ((x * 2000 + y + i * 3313) * 16807 % 2147483647) / 2147483647;
+            const dx = 4 + dh * (TILE_SIZE - 12);
+            const dy = 4 + dh2 * (TILE_SIZE - 12);
+            const ds = 3 + (dh * 4);
             ctx.beginPath();
             ctx.arc(px + dx + ds/2, py + dy + ds/2, ds/2, 0, Math.PI * 2);
             ctx.fill();
@@ -3332,8 +3348,8 @@ class Game {
           if (showDetails && intensity > 0.5) {
             const shimmer = Math.sin(this.totalTime * 3 + x * 0.5 + y * 0.7) * 0.15 + 0.1;
             ctx.fillStyle = `rgba(255,255,255,${shimmer})`;
-            const sx = px + rng2.int(8, TILE_SIZE - 16);
-            const sy = py + rng2.int(8, TILE_SIZE - 16);
+            const sx = px + 8 + hash * (TILE_SIZE - 24);
+            const sy = py + 8 + ((hash * 7 + 0.3) % 1) * (TILE_SIZE - 24);
             ctx.beginPath();
             ctx.arc(sx + 4, sy + 4, 2, 0, Math.PI * 2);
             ctx.fill();

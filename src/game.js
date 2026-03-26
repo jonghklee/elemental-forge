@@ -3322,6 +3322,24 @@ class Game {
 
     ctx.restore();
 
+    // Resource depletion warning
+    if (tile && tile.resource && tile.amount < 200 && tile.amount > 0) {
+      const blink = Math.sin(this.totalTime * 6) > 0;
+      if (blink) {
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = tile.amount < 50 ? '#f44' : '#fa0';
+        ctx.textAlign = 'center';
+        ctx.fillText(tile.amount < 50 ? 'LOW!' : `${tile.amount}`, px + TILE_SIZE/2, py - 2);
+        ctx.textAlign = 'left';
+      }
+    } else if (tile && (!tile.resource || tile.amount <= 0)) {
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillStyle = '#f44';
+      ctx.textAlign = 'center';
+      ctx.fillText('EMPTY', px + TILE_SIZE/2, py - 2);
+      ctx.textAlign = 'left';
+    }
+
     // Direction arrow
     this.drawDirectionArrow(ctx, b, px, py, TILE_SIZE);
   }
@@ -4668,6 +4686,11 @@ window.addEventListener('load', () => {
       this.drawHelpPanel(ctx);
     }
 
+    // Encyclopedia panel
+    if (this.showEncyclopedia) {
+      this.drawEncyclopedia(ctx);
+    }
+
     // Hover tooltip
     this.drawHoverTooltip(ctx);
 
@@ -4808,6 +4831,109 @@ window.addEventListener('load', () => {
     }
   };
 
+  origProto.drawEncyclopedia = function(ctx) {
+    const w = 650;
+    const h = 520;
+    const x = this.canvas.width / 2 - w / 2;
+    const y = this.canvas.height / 2 - h / 2;
+
+    ctx.fillStyle = 'rgba(8,8,20,0.97)';
+    ctx.strokeStyle = 'rgba(100,150,255,0.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 18px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#aac';
+    ctx.textAlign = 'center';
+    ctx.fillText('Recipe Encyclopedia', x + w/2, y + 28);
+
+    // Tabs
+    const tabs = ['All Items', 'T0 Base', 'T1', 'T2', 'T3', 'T4', 'T5'];
+    const tabTier = this.encyclopediaTab || 0; // -1=all, 0-5=tier
+    const tabW = w / tabs.length;
+    for (let i = 0; i < tabs.length; i++) {
+      const tx = x + i * tabW;
+      const active = (i === 0 && tabTier === -1) || (i > 0 && tabTier === i - 1);
+      ctx.fillStyle = active ? 'rgba(60,60,120,0.6)' : 'rgba(30,30,60,0.4)';
+      ctx.fillRect(tx, y + 38, tabW - 1, 22);
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.fillStyle = active ? '#fff' : '#888';
+      ctx.fillText(tabs[i], tx + tabW/2, y + 53);
+    }
+
+    // Items list
+    let items;
+    if (tabTier === -1) {
+      items = Object.entries(ITEMS);
+    } else {
+      items = Object.entries(ITEMS).filter(([k, v]) => v.tier === tabTier);
+    }
+
+    const scrollOffset = this.encyclopediaScroll || 0;
+    let cy = y + 70;
+    const maxY = y + h - 30;
+
+    ctx.textAlign = 'left';
+    for (let i = scrollOffset; i < items.length && cy < maxY; i++) {
+      const [id, item] = items[i];
+      const discovered = this.everProduced && this.everProduced.has(id);
+
+      // Item row
+      ctx.fillStyle = discovered ? 'rgba(40,40,70,0.5)' : 'rgba(25,25,45,0.5)';
+      ctx.fillRect(x + 10, cy - 12, w - 20, 48);
+
+      // Item circle
+      if (discovered) {
+        this.drawItem(ctx, id, x + 30, cy + 6);
+      } else {
+        ctx.fillStyle = '#333';
+        ctx.beginPath();
+        ctx.arc(x + 30, cy + 6, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Item info
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = discovered ? item.color : '#555';
+      ctx.fillText(discovered ? item.name : '???', x + 48, cy + 2);
+
+      ctx.font = '10px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#666';
+      ctx.fillText(`Tier ${item.tier}  |  ${discovered ? item.desc : 'Not yet discovered'}`, x + 48, cy + 16);
+
+      // Recipe (if it has one)
+      const recipe = RECIPES.find(r => r.output === id);
+      if (recipe && discovered) {
+        const recipeText = recipe.inputs.map(inp => ITEMS[inp]?.name || inp).join(' + ') + ' → ' + item.name;
+        ctx.fillStyle = '#557';
+        ctx.fillText(`Recipe: ${recipeText}  (${recipe.machine})`, x + 48, cy + 30);
+      }
+
+      // Production count
+      if (discovered && this.productionCounts && this.productionCounts[id]) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#888';
+        ctx.fillText(`Produced: ${this.productionCounts[id].toLocaleString()}`, x + w - 20, cy + 2);
+        ctx.textAlign = 'left';
+      }
+
+      cy += 52;
+    }
+
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#555';
+    ctx.textAlign = 'center';
+    const discovered = this.everProduced ? this.everProduced.size : 0;
+    ctx.fillText(`${discovered}/${Object.keys(ITEMS).length} discovered  |  Press E to close  |  Scroll to browse`, x + w/2, y + h - 10);
+    ctx.textAlign = 'left';
+
+    // Store tab click bounds
+    this._encyclopediaTabs = tabs.map((t, i) => ({ x: x + i * tabW, y: y + 38, w: tabW, h: 22, tier: i === 0 ? -1 : i - 1 }));
+  };
+
   origProto.drawHelpPanel = function(ctx) {
     const w = 520;
     const h = 440;
@@ -4845,6 +4971,7 @@ window.addEventListener('load', () => {
       ['F1 / ?', 'This help panel'],
       ['Shift+drag', 'Blueprint: select area to copy'],
       ['Ctrl+V', 'Blueprint: paste copied buildings'],
+      ['E', 'Recipe Encyclopedia'],
       ['Ctrl+Z', 'Undo last placement/removal'],
       ['Right-drag', 'Mass delete buildings'],
       ['Click minimap', 'Jump camera to location'],
@@ -5506,6 +5633,12 @@ window.addEventListener('load', () => {
       this.showHelpPanel = !this.showHelpPanel;
       return;
     }
+    if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !this.showTitleScreen) {
+      this.showEncyclopedia = !this.showEncyclopedia;
+      this.encyclopediaTab = -1;
+      this.encyclopediaScroll = 0;
+      return;
+    }
     if (e.key === 'F5' && this.showTitleScreen) {
       e.preventDefault();
       // Generate new world seed
@@ -5592,6 +5725,20 @@ window.addEventListener('load', () => {
   // Enhanced mouse down for tutorial dismiss
   const origOnMouseDown = origProto.onMouseDown;
   origProto.onMouseDown = function(e) {
+    // Encyclopedia tab clicks
+    if (this.showEncyclopedia && this._encyclopediaTabs) {
+      const rect2 = this.canvas.getBoundingClientRect();
+      const mx2 = e.clientX - rect2.left;
+      const my2 = e.clientY - rect2.top;
+      for (const tab of this._encyclopediaTabs) {
+        if (mx2 >= tab.x && mx2 <= tab.x + tab.w && my2 >= tab.y && my2 <= tab.y + tab.h) {
+          this.encyclopediaTab = tab.tier;
+          this.encyclopediaScroll = 0;
+          return;
+        }
+      }
+    }
+
     // Check contract click
     if (this.contracts) {
       const rect2 = this.canvas.getBoundingClientRect();

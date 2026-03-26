@@ -1200,6 +1200,15 @@ class Game {
     this.fps = 60;
     requestAnimationFrame((t) => this.gameLoop(t));
 
+    // Start with a nice zoom-in animation on first play
+    if (!localStorage.getItem('elemental_forge_save')) {
+      this.camera.zoom = 0.3;
+      this.camera.targetZoom = 1.0;
+      // Center on starting resource area
+      this.camera.x = 100 * TILE_SIZE;
+      this.camera.y = 100 * TILE_SIZE;
+    }
+
     // Auto-save every 30 seconds
     setInterval(() => this.saveGame(), 30000);
 
@@ -2562,10 +2571,17 @@ class Game {
       for (const item of cat.items) {
         const selected = this.selectedBuilding === item.id;
         const cls = `build-btn ${selected ? 'selected' : ''} ${item.locked ? 'locked' : ''}`;
-        html += `<div class="${cls}" data-building="${item.id}" style="position:relative;">`;
+        const costEntries = Object.entries(item.def.cost || {});
+        const costStr = costEntries.length > 0
+          ? costEntries.map(([k,v]) => `${v}${ITEMS[k]?.name?.charAt(0) || k}`).join('+')
+          : 'Free';
+        html += `<div class="${cls}" data-building="${item.id}" style="position:relative;" title="${item.def.desc}\nCost: ${costEntries.map(([k,v]) => `${v} ${ITEMS[k]?.name || k}`).join(', ') || 'Free'}">`;
         html += `<div class="build-btn-icon" style="background:${item.def.color};display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:16px;color:#fff;">${item.def.icon}</div>`;
         html += `<div>${item.def.name}</div>`;
         html += `<div class="build-btn-key">${item.def.key}</div>`;
+        if (costEntries.length > 0) {
+          html += `<div style="position:absolute;bottom:2px;left:0;right:0;text-align:center;font-size:8px;color:#888;overflow:hidden;white-space:nowrap;">${costStr}</div>`;
+        }
         html += `</div>`;
       }
       html += `</div></div>`;

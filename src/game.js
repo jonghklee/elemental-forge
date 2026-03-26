@@ -1200,6 +1200,13 @@ class Game {
     this.fps = 60;
     requestAnimationFrame((t) => this.gameLoop(t));
 
+    // Fallback: use setTimeout when tab is in background (rAF is paused)
+    this._bgInterval = setInterval(() => {
+      if (document.hidden && !this.paused) {
+        this.gameLoop(performance.now());
+      }
+    }, 100); // 10fps in background
+
     // Title screen for new games
     this.showTitleScreen = !localStorage.getItem('elemental_forge_save');
     if (this.showTitleScreen) {

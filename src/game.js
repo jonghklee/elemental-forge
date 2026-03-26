@@ -3356,6 +3356,22 @@ class Game {
     const cx = px + TILE_SIZE/2;
     const cy = py + TILE_SIZE/2;
 
+    // Detect if this is a corner piece (input from different direction)
+    let isCorner = false;
+    let inputDir = null;
+    for (const [dname, dv] of Object.entries(DIR)) {
+      const nx = b.x - dv.x; // look backwards from each direction
+      const ny = b.y - dv.y;
+      const neighbor = this.world.getBuilding(nx, ny);
+      if (neighbor && !neighbor.ref && (neighbor.type === 'conveyor' || neighbor.type === 'splitter' || neighbor.type === 'merger' || neighbor.type === 'filter_splitter')) {
+        if (neighbor.direction === dname && dname !== b.direction) {
+          isCorner = true;
+          inputDir = dname;
+          break;
+        }
+      }
+    }
+
     // Belt track (darker inner area)
     const trackW = TILE_SIZE * 0.6;
     if (dir.x !== 0) {
@@ -3377,6 +3393,22 @@ class Game {
       ctx.moveTo(cx - trackW/2, py); ctx.lineTo(cx - trackW/2, py + TILE_SIZE);
       ctx.moveTo(cx + trackW/2, py); ctx.lineTo(cx + trackW/2, py + TILE_SIZE);
       ctx.stroke();
+    }
+
+    // Corner piece: draw additional input track
+    if (isCorner && inputDir) {
+      const idir = DIR[inputDir];
+      ctx.fillStyle = 'rgba(30,30,50,0.5)';
+      if (idir.x !== 0) {
+        ctx.fillRect(px, cy - trackW/2, TILE_SIZE, trackW);
+      } else {
+        ctx.fillRect(cx - trackW/2, py, trackW, TILE_SIZE);
+      }
+      // Corner dot
+      ctx.fillStyle = 'rgba(80,80,120,0.4)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, trackW/3, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Animated chevrons (direction indicators)
@@ -5908,6 +5940,17 @@ Game.prototype.update = function(dt) {
   if (this.keys['s'] || this.keys['arrowdown'])   this.camera.y += camSpeed * dt;
   if (this.keys['a'] || this.keys['arrowleft'])   this.camera.x -= camSpeed * dt;
   if (this.keys['d'] || this.keys['arrowright'])  this.camera.x += camSpeed * dt;
+
+  // Edge scrolling (mouse near screen edges)
+  if (!this.isDragging && !this.showTitleScreen && document.hasFocus()) {
+    const edgeSize = 20;
+    const edgeSpeed = camSpeed * 0.7;
+    if (this.mouseX < edgeSize) this.camera.x -= edgeSpeed * dt;
+    if (this.mouseX > this.canvas.width - edgeSize) this.camera.x += edgeSpeed * dt;
+    if (this.mouseY < edgeSize + 48) {} // skip top bar area
+    else if (this.mouseY < edgeSize + 48 + edgeSize) this.camera.y -= edgeSpeed * dt;
+    if (this.mouseY > this.canvas.height - edgeSize - 120) {} // skip build panel
+  }
 
   this.camera.update();
 

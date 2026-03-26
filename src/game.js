@@ -1110,12 +1110,29 @@ class AudioSystem {
           osc.stop(this.ctx.currentTime + 0.15);
           break;
         case 'craft':
-          osc.frequency.value = 660;
-          osc.type = 'triangle';
-          gain.gain.setValueAtTime(this.volume * 0.15, this.ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.2);
+        case 'craft_t1': case 'craft_t2': case 'craft_t3': case 'craft_t4': case 'craft_t5':
+          // Higher tier = higher pitch + richer sound
+          const tierNum = type === 'craft' ? 1 : parseInt(type.slice(-1));
+          const baseFreq = 440 + tierNum * 110;
+          osc.frequency.value = baseFreq;
+          osc.type = tierNum >= 3 ? 'sine' : 'triangle';
+          const craftVol = this.volume * (0.12 + tierNum * 0.03);
+          gain.gain.setValueAtTime(craftVol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15 + tierNum * 0.05);
           osc.start(this.ctx.currentTime);
-          osc.stop(this.ctx.currentTime + 0.2);
+          osc.stop(this.ctx.currentTime + 0.2 + tierNum * 0.05);
+          // Add harmonic for high-tier items
+          if (tierNum >= 3) {
+            const osc2 = this.ctx.createOscillator();
+            const gain2 = this.ctx.createGain();
+            osc2.connect(gain2); gain2.connect(this.ctx.destination);
+            osc2.frequency.value = baseFreq * 1.5;
+            osc2.type = 'sine';
+            gain2.gain.setValueAtTime(craftVol * 0.5, this.ctx.currentTime + 0.05);
+            gain2.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+            osc2.start(this.ctx.currentTime + 0.05);
+            osc2.stop(this.ctx.currentTime + 0.3);
+          }
           break;
         case 'research':
           osc.frequency.value = 523;
@@ -4688,6 +4705,11 @@ window.addEventListener('load', () => {
     this.showContractsPanel = false;
     this.earnedMilestones = new Set();
 
+    // Combo system
+    this.comboCount = 0;
+    this.comboTimer = 0;
+    this.comboBestStreak = 0;
+
     // Personal records
     this.records = {
       fastestSingularity: null, // seconds
@@ -4737,6 +4759,15 @@ window.addEventListener('load', () => {
     if (this.contracts && !this.paused) {
       const contractDt = (this.lastRawDt || 0.016) * this.gameSpeed;
       this.updateContracts(contractDt);
+    }
+
+    // Combo timer decay
+    if (this.comboTimer > 0) {
+      this.comboTimer -= (this.lastRawDt || 0.016) * this.gameSpeed;
+      if (this.comboTimer <= 0 && this.comboCount > 5) {
+        this.notifications.add(`Combo ended: x${this.comboCount}`, '#888');
+        this.comboCount = 0;
+      }
     }
 
     // Floating texts
@@ -4841,12 +4872,34 @@ window.addEventListener('load', () => {
           }
         }
 
-        this.audio.play('craft');
+        const craftTier = ITEMS[b.outputBuffer]?.tier || 0;
+        this.audio.play(craftTier >= 1 ? `craft_t${craftTier}` : 'craft');
+        const particleCount = 4 + craftTier * 3;
         this.particles.emit(
           b.x * TILE_SIZE + b.size * TILE_SIZE / 2,
           b.y * TILE_SIZE + b.size * TILE_SIZE / 2,
-          ITEMS[b.outputBuffer].color, 6
+          ITEMS[b.outputBuffer].color, particleCount
         );
+
+        // Combo system
+        if (this.comboTimer > 0) {
+          this.comboCount++;
+          if (this.comboCount > this.comboBestStreak) this.comboBestStreak = this.comboCount;
+          if (this.comboCount % 10 === 0 && this.comboCount > 0) {
+            this.notifications.add(`Combo x${this.comboCount}!`, '#fd0');
+            if (this.floatingTexts) {
+              this.floatingTexts.add(
+                b.x * TILE_SIZE + b.size * TILE_SIZE / 2,
+                b.y * TILE_SIZE - 10,
+                `COMBO x${this.comboCount}!`,
+                '#fd0', 14
+              );
+            }
+          }
+        } else {
+          this.comboCount = 1;
+        }
+        this.comboTimer = 3; // 3 seconds to keep combo alive
       }
       return;
     }
@@ -5062,6 +5115,18 @@ window.addEventListener('load', () => {
         ctx.fillText(tip, canvas.width / 2, 92);
         ctx.textAlign = 'left';
       }
+    }
+
+    // Combo counter display
+    if (this.comboCount > 5 && this.comboTimer > 0) {
+      const comboSize = 14 + Math.min(this.comboCount / 5, 6);
+      ctx.font = `bold ${comboSize}px "Segoe UI", sans-serif`;
+      ctx.globalAlpha = Math.min(1, this.comboTimer);
+      ctx.fillStyle = this.comboCount >= 50 ? '#f44' : this.comboCount >= 20 ? '#fd0' : '#4af';
+      ctx.textAlign = 'right';
+      ctx.fillText(`Combo x${this.comboCount}`, canvas.width - 200, 80);
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'left';
     }
 
     // Follow mode indicator

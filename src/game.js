@@ -3524,6 +3524,21 @@ class Game {
       ctx.roundRect(px + 2, py + 2, size - 4, size - 4, 3);
       ctx.stroke();
 
+      // Idle warning for machines (not processing and no output for a while)
+      if (!b.processing && !b.outputBuffer && b.inputBuffer?.length === 0 &&
+          ['furnace','refinery','synthesizer'].includes(b.type) && this.camera.zoom >= 0.7) {
+        b._idleTime = (b._idleTime || 0) + (this.lastRawDt || 0.016) * this.gameSpeed;
+        if (b._idleTime > 5) {
+          const blink = Math.sin(this.totalTime * 3) > 0;
+          if (blink) {
+            ctx.fillStyle = 'rgba(255,100,50,0.15)';
+            ctx.fillRect(px, py, size, size);
+          }
+        }
+      } else if (b.processing || b.outputBuffer) {
+        b._idleTime = 0;
+      }
+
       // Active glow for processing machines
       if (b.processing && ['furnace','refinery','synthesizer','research_lab'].includes(b.type)) {
         const glowColor = b.type === 'furnace' ? 'rgba(255,100,20,0.15)' :

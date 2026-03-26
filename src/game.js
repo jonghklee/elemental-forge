@@ -5186,6 +5186,11 @@ window.addEventListener('load', () => {
       this.drawSettingsPanel(ctx);
     }
 
+    // Notification log
+    if (this.showNotifLog) {
+      this.drawNotifLog(ctx);
+    }
+
     // Challenge mode panel
     if (this.showChallenges) {
       this.drawChallengesPanel(ctx);
@@ -5460,6 +5465,53 @@ window.addEventListener('load', () => {
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
     }
+  };
+
+  origProto.drawNotifLog = function(ctx) {
+    const w = 400;
+    const h = 400;
+    const x = this.canvas.width / 2 - w / 2;
+    const y = this.canvas.height / 2 - h / 2;
+
+    ctx.fillStyle = 'rgba(8,8,20,0.97)';
+    ctx.strokeStyle = 'rgba(100,150,255,0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#aac';
+    ctx.textAlign = 'center';
+    ctx.fillText('Notification Log', x + w/2, y + 24);
+
+    const history = this.notifications.history || [];
+    let cy = y + 45;
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+
+    for (let i = history.length - 1; i >= 0 && cy < y + h - 25; i--) {
+      const n = history[i];
+      const ago = Math.floor((Date.now() - n.timestamp) / 1000);
+      const agoStr = ago < 60 ? `${ago}s ago` : ago < 3600 ? `${Math.floor(ago/60)}m ago` : `${Math.floor(ago/3600)}h ago`;
+      ctx.fillStyle = '#555';
+      ctx.fillText(agoStr, x + 10, cy);
+      ctx.fillStyle = n.color;
+      ctx.fillText(n.text, x + 70, cy);
+      cy += 16;
+    }
+
+    if (history.length === 0) {
+      ctx.fillStyle = '#555';
+      ctx.textAlign = 'center';
+      ctx.fillText('No notifications yet', x + w/2, y + h/2);
+    }
+
+    ctx.fillStyle = '#444';
+    ctx.textAlign = 'center';
+    ctx.fillText('Press L to close', x + w/2, y + h - 10);
+    ctx.textAlign = 'left';
   };
 
   origProto.drawChallengesPanel = function(ctx) {
@@ -5823,6 +5875,7 @@ window.addEventListener('load', () => {
       ['Shift+drag', 'Blueprint: select area to copy'],
       ['Ctrl+V', 'Blueprint: paste copied buildings'],
       ['E', 'Recipe Encyclopedia'],
+      ['L', 'Notification Log (recent events)'],
       ['J', 'Challenge Modes (special constraint runs)'],
       ['I', 'Inserter (grab & place between buildings)'],
       ['F', 'Follow mode (select building first)'],
@@ -6603,6 +6656,10 @@ window.addEventListener('load', () => {
       }
       return;
     }
+    if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !this.showTitleScreen) {
+      this.showNotifLog = !this.showNotifLog;
+      return;
+    }
     if (e.key.toLowerCase() === 'j' && !e.ctrlKey && !this.showTitleScreen) {
       this.showChallenges = !this.showChallenges;
       return;
@@ -6643,7 +6700,8 @@ window.addEventListener('load', () => {
         this.selectedBuilding = null;
         // If any panel is open, close it. Otherwise toggle settings.
         if (this.showResearchPanel || this.showGoalsPanel || this.showStatsPanel ||
-            this.showAscensionPanel || this.showEncyclopedia || this.showHelpPanel || this.showSettings) {
+            this.showAscensionPanel || this.showEncyclopedia || this.showHelpPanel || this.showSettings ||
+            this.showChallenges || this.showNotifLog) {
           this.showResearchPanel = false;
           this.showGoalsPanel = false;
           this.showStatsPanel = false;
@@ -6651,6 +6709,8 @@ window.addEventListener('load', () => {
           this.showEncyclopedia = false;
           this.showHelpPanel = false;
           this.showSettings = false;
+          this.showChallenges = false;
+          this.showNotifLog = false;
         } else if (this.selectedBuilding) {
           this.selectedBuilding = null;
         } else {

@@ -1189,6 +1189,34 @@ class AudioSystem {
             o.stop(t + 0.3);
           }
           break;
+        case 'milestone':
+          // Rising arpeggio
+          for (let i = 0; i < 4; i++) {
+            const o = this.ctx.createOscillator();
+            const g2 = this.ctx.createGain();
+            o.connect(g2); g2.connect(this.ctx.destination);
+            o.frequency.value = [440, 554, 659, 880][i];
+            o.type = 'sine';
+            const t2 = this.ctx.currentTime + i * 0.1;
+            g2.gain.setValueAtTime(this.volume * 0.15, t2);
+            g2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.25);
+            o.start(t2); o.stop(t2 + 0.25);
+          }
+          break;
+        case 'contract':
+          // Cheerful double-ping
+          for (let i = 0; i < 2; i++) {
+            const o = this.ctx.createOscillator();
+            const g2 = this.ctx.createGain();
+            o.connect(g2); g2.connect(this.ctx.destination);
+            o.frequency.value = i === 0 ? 698 : 880;
+            o.type = 'triangle';
+            const t2 = this.ctx.currentTime + i * 0.15;
+            g2.gain.setValueAtTime(this.volume * 0.18, t2);
+            g2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.2);
+            o.start(t2); o.stop(t2 + 0.2);
+          }
+          break;
         case 'error':
           osc.frequency.value = 200;
           osc.type = 'sawtooth';
@@ -2674,7 +2702,7 @@ class Game {
     for (const m of MILESTONES) {
       if (!this.earnedMilestones.has(m.items) && totalProduced >= m.items) {
         this.earnedMilestones.add(m.items);
-        this.audio.play('achievement');
+        this.audio.play('milestone');
         this.notifications.add(`Milestone: ${totalProduced.toLocaleString()} items! ${m.reward}`, '#fd0');
       }
     }
@@ -4403,7 +4431,7 @@ class Game {
         c.completed = true;
         c.active = false;
         this.inventory[c.rewardId] = (this.inventory[c.rewardId] || 0) + c.rewardAmount;
-        this.audio.play('achievement');
+        this.audio.play('contract');
         this.notifications.add(`Contract complete! +${c.rewardAmount} ${c.rewardName}`, '#4f4');
         this.stats.contractsCompleted = (this.stats.contractsCompleted || 0) + 1;
         this.updateResourceDisplay();

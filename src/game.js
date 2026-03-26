@@ -4045,6 +4045,11 @@ window.addEventListener('load', () => {
     this.drawTiles(ctx, bounds);
     this.drawBuildings(ctx, bounds);
 
+    // Production overlay mode (Q key)
+    if (this.showProductionOverlay) {
+      this.drawProductionOverlay(ctx, bounds);
+    }
+
     // Blueprint selection box
     if (this.blueprintSystem && this.blueprintSystem.selecting) {
       const sel = this.blueprintSystem.getSelectionBounds();
@@ -4120,6 +4125,59 @@ window.addEventListener('load', () => {
     ctx.font = '11px monospace';
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
+  };
+
+  origProto.drawProductionOverlay = function(ctx, bounds) {
+    // Show status indicators over each building
+    for (const b of this.buildings) {
+      if (b.x < bounds.left - 1 || b.x > bounds.right + 1 ||
+          b.y < bounds.top - 1 || b.y > bounds.bottom + 1) continue;
+
+      const px = b.x * TILE_SIZE;
+      const py = b.y * TILE_SIZE;
+      const s = (b.size || 1) * TILE_SIZE;
+      const cx = px + s / 2;
+      const cy = py + s / 2;
+
+      // Status: green = active, yellow = blocked output, red = idle/starved
+      let status = 'idle';
+      let statusColor = '#888';
+
+      if (['extractor', 'infinite_well'].includes(b.type)) {
+        if (b.outputBuffer) { status = 'blocked'; statusColor = '#fa0'; }
+        else { status = 'active'; statusColor = '#4a4'; }
+      } else if (['furnace','refinery','synthesizer'].includes(b.type)) {
+        if (b.processing) { status = 'active'; statusColor = '#4a4'; }
+        else if (b.outputBuffer) { status = 'blocked'; statusColor = '#fa0'; }
+        else if (b.inputBuffer.length > 0) { status = 'partial'; statusColor = '#aa4'; }
+        else { status = 'starved'; statusColor = '#a44'; }
+      } else if (b.type === 'conveyor' || b.type === 'filter_splitter') {
+        if (b.outputBuffer) { status = 'carrying'; statusColor = '#4a4'; }
+      }
+
+      // Draw status dot
+      if (b.type !== 'conveyor') {
+        ctx.fillStyle = statusColor;
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        ctx.arc(px + s - 6, py + 6, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // Show throughput on machines
+      if (['furnace','refinery','synthesizer'].includes(b.type) && this.camera.zoom >= 0.5) {
+        ctx.font = '9px "Segoe UI", sans-serif';
+        ctx.fillStyle = statusColor;
+        ctx.textAlign = 'center';
+        const label = status === 'active' ? 'WORKING' :
+                     status === 'blocked' ? 'BLOCKED' :
+                     status === 'starved' ? 'NO INPUT' :
+                     status === 'partial' ? 'WAITING' : '';
+        ctx.fillText(label, cx, py - 3);
+        ctx.textAlign = 'left';
+      }
+    }
   };
 
   origProto.drawContractsHUD = function(ctx) {
@@ -4676,6 +4734,10 @@ window.addEventListener('load', () => {
     }
     if (e.key.toLowerCase() === 'h' && !e.ctrlKey) {
       this.showAscensionPanel = !this.showAscensionPanel;
+      return;
+    }
+    if (e.key.toLowerCase() === 'q' && !e.ctrlKey) {
+      this.showProductionOverlay = !this.showProductionOverlay;
       return;
     }
 

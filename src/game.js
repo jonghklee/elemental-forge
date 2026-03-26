@@ -6321,7 +6321,7 @@ window.addEventListener('load', () => {
 
   origProto.drawAscensionPanel = function(ctx) {
     const w = 500;
-    const h = 460;
+    const h = 580;
     const x = this.canvas.width / 2 - w / 2;
     const y = this.canvas.height / 2 - h / 2;
 
@@ -6385,7 +6385,36 @@ window.addEventListener('load', () => {
     ctx.font = '11px "Segoe UI", sans-serif';
     ctx.fillText('Buildings, Inventory, Map (new seed generated)', x + 75, cy);
 
-    cy += 20;
+    // Prestige shop (if has singularities)
+    const singCount = this.inventory.singularity || 0;
+    const totalSing = (this.singularitiesTotal || 0) + singCount;
+    if (totalSing > 0 || (this.ascensionLevel || 0) > 0) {
+      cy += 12;
+      ctx.font = 'bold 11px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fd0';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Prestige Shop (${singCount} Singularities available)`, x + w/2, cy);
+      cy += 14;
+
+      this._prestigeShopBtns = [];
+      const purchased = this.prestigePurchases || new Set();
+      ctx.font = '10px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      for (const item of PRESTIGE_SHOP) {
+        const bought = purchased.has(item.id);
+        const canBuy = !bought && singCount >= item.cost;
+        ctx.fillStyle = bought ? 'rgba(30,50,30,0.5)' : canBuy ? 'rgba(40,40,20,0.5)' : 'rgba(30,30,40,0.3)';
+        ctx.fillRect(x + 20, cy - 8, w - 40, 16);
+        ctx.fillStyle = bought ? '#4a4' : canBuy ? '#cc8' : '#555';
+        ctx.fillText(`${bought ? '✓' : `[${item.cost}]`} ${item.name}: ${item.desc}`, x + 25, cy + 3);
+        if (canBuy) {
+          this._prestigeShopBtns.push({ x: x+20, y: cy-8, w: w-40, h: 16, item });
+        }
+        cy += 18;
+      }
+    }
+
+    cy += 12;
     ctx.font = '11px "Segoe UI", sans-serif';
     ctx.fillStyle = '#555';
     ctx.textAlign = 'center';
@@ -6733,6 +6762,7 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      prestigePurchases: this.prestigePurchases ? [...this.prestigePurchases] : [],
       challengeRecords: this.challengeRecords || {},
       activeChallenge: this.activeChallenge || null,
       bookmarks: this.bookmarks || [],
@@ -6805,6 +6835,7 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      this.prestigePurchases = new Set(save.prestigePurchases || []);
       this.challengeRecords = save.challengeRecords || {};
       this.activeChallenge = save.activeChallenge || null;
       if (save.bookmarks) this.bookmarks = save.bookmarks;
@@ -7185,6 +7216,24 @@ window.addEventListener('load', () => {
       }
     }
 
+    // Prestige shop clicks
+    if (this.showAscensionPanel && this._prestigeShopBtns) {
+      const rect = this.canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      for (const btn of this._prestigeShopBtns) {
+        if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+          if (!this.prestigePurchases) this.prestigePurchases = new Set();
+          this.inventory.singularity = (this.inventory.singularity || 0) - btn.item.cost;
+          this.prestigePurchases.add(btn.item.id);
+          this.audio.play('research');
+          this.notifications.add(`Purchased: ${btn.item.name}!`, '#fd0');
+          this.updateResourceDisplay();
+          return;
+        }
+      }
+    }
+
     // Check ascension panel click
     if (this.showAscensionPanel && this._ascensionBtnBounds) {
       const rect = this.canvas.getBoundingClientRect();
@@ -7238,6 +7287,17 @@ window.addEventListener('load', () => {
 // - Unlocks new recipes and buildings
 // - Increases resource density
 // This creates an infinite scaling loop for 100+ hours
+
+// Prestige shop items (bought with Singularities during Ascension)
+const PRESTIGE_SHOP = [
+  { id: 'start_steam', name: 'Steam Starter', desc: 'Start with 20 Steam after Ascension', cost: 2, effect: { startItem: 'steam', amount: 20 } },
+  { id: 'start_metal', name: 'Metal Starter', desc: 'Start with 10 Metal after Ascension', cost: 3, effect: { startItem: 'metal', amount: 10 } },
+  { id: 'start_crystal', name: 'Crystal Starter', desc: 'Start with 10 Crystal after Ascension', cost: 3, effect: { startItem: 'crystal', amount: 10 } },
+  { id: 'bigger_map', name: 'Rich Deposits', desc: '+50% resource deposit amounts', cost: 5, effect: { depositBonus: 0.5 } },
+  { id: 'fast_start', name: 'Quick Start', desc: 'Start with 4 free Extractors', cost: 4, effect: { freeExtractors: 4 } },
+  { id: 'extra_contracts', name: 'Contract Master', desc: '5 contracts instead of 3', cost: 3, effect: { extraContracts: 2 } },
+  { id: 'lucky_events', name: 'Lucky Star', desc: 'Events happen 2x more often', cost: 5, effect: { eventFreq: 0.5 } },
+];
 
 const ASCENSION_BONUSES = [
   { level: 1, desc: 'Extractors 2x faster', effect: 'extractor_2x' },

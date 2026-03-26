@@ -2866,43 +2866,104 @@ class Game {
   drawTiles(ctx, bounds) {
     const showGridLines = this.camera.zoom >= 0.4;
     const showDetails = this.camera.zoom >= 0.6;
+    const showDecorations = this.camera.zoom >= 0.3;
 
     for (let y = Math.max(0, bounds.top); y < Math.min(WORLD_HEIGHT, bounds.bottom); y++) {
       for (let x = Math.max(0, bounds.left); x < Math.min(WORLD_WIDTH, bounds.right); x++) {
         const px = x * TILE_SIZE;
         const py = y * TILE_SIZE;
         const tile = this.world.getTile(x, y);
+        const hasBuilding = this.world.getBuilding(x, y);
 
-        // Base grid - subtle
-        ctx.fillStyle = COLORS.grid;
+        // Base terrain with subtle variation
+        const rng = new SeededRandom(x * 7919 + y * 6271);
+        const terrainVar = rng.next() * 0.06;
+        const r = Math.floor(26 + terrainVar * 30);
+        const g = Math.floor(26 + terrainVar * 25);
+        const b2 = Math.floor(46 + terrainVar * 20);
+        ctx.fillStyle = `rgb(${r},${g},${b2})`;
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        if (!showGridLines) continue; // skip grid lines when zoomed out far
-        ctx.strokeStyle = COLORS.gridLine;
-        ctx.lineWidth = 0.5;
-        ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
 
-        // Resource deposit
+        // Grid lines
+        if (showGridLines) {
+          ctx.strokeStyle = `rgba(42,42,74,${0.3 + terrainVar})`;
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+        }
+
+        // Terrain decorations (when no building)
+        if (showDecorations && !hasBuilding && !tile) {
+          const decoChance = rng.next();
+          if (decoChance < 0.08) {
+            // Small grass tufts
+            ctx.strokeStyle = 'rgba(40,60,35,0.4)';
+            ctx.lineWidth = 1;
+            const gx = px + rng.int(8, TILE_SIZE - 8);
+            const gy = py + rng.int(8, TILE_SIZE - 8);
+            for (let i = 0; i < 3; i++) {
+              const angle = -Math.PI/2 + (rng.next() - 0.5) * 0.8;
+              const len = 4 + rng.next() * 4;
+              ctx.beginPath();
+              ctx.moveTo(gx + i * 3, gy);
+              ctx.lineTo(gx + i * 3 + Math.cos(angle) * len, gy + Math.sin(angle) * len);
+              ctx.stroke();
+            }
+          } else if (decoChance < 0.12) {
+            // Small pebbles
+            ctx.fillStyle = 'rgba(50,50,65,0.3)';
+            const px2 = px + rng.int(10, TILE_SIZE - 10);
+            const py2 = py + rng.int(10, TILE_SIZE - 10);
+            ctx.beginPath();
+            ctx.arc(px2, py2, 2 + rng.next() * 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Resource deposit with improved visuals
         if (tile && tile.resource && tile.amount > 0) {
           const rc = RESOURCE_COLORS[tile.resource];
+          const intensity = Math.min(1, tile.amount / 3000);
+
+          // Base color fill
           ctx.fillStyle = rc.base;
           ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
 
-          // Deposit dots
-          const intensity = Math.min(1, tile.amount / 3000);
+          // Inner glow
+          const glowGrad = ctx.createRadialGradient(
+            px + TILE_SIZE/2, py + TILE_SIZE/2, 0,
+            px + TILE_SIZE/2, py + TILE_SIZE/2, TILE_SIZE/2
+          );
+          glowGrad.addColorStop(0, rc.glow + Math.floor(intensity * 40).toString(16).padStart(2, '0'));
+          glowGrad.addColorStop(1, 'transparent');
+          ctx.fillStyle = glowGrad;
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+          // Deposit crystals/dots
           ctx.fillStyle = rc.deposit;
-          ctx.globalAlpha = 0.3 + intensity * 0.7;
+          ctx.globalAlpha = 0.4 + intensity * 0.6;
 
           const dotCount = Math.ceil(intensity * 6);
-          const rng = new SeededRandom(x * 1000 + y);
+          const rng2 = new SeededRandom(x * 1000 + y);
           for (let i = 0; i < dotCount; i++) {
-            const dx = rng.int(4, TILE_SIZE - 8);
-            const dy = rng.int(4, TILE_SIZE - 8);
-            const ds = rng.int(3, 7);
+            const dx = rng2.int(4, TILE_SIZE - 8);
+            const dy = rng2.int(4, TILE_SIZE - 8);
+            const ds = rng2.int(3, 7);
             ctx.beginPath();
             ctx.arc(px + dx + ds/2, py + dy + ds/2, ds/2, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.globalAlpha = 1;
+
+          // Shimmer effect on rich deposits
+          if (showDetails && intensity > 0.5) {
+            const shimmer = Math.sin(this.totalTime * 3 + x * 0.5 + y * 0.7) * 0.15 + 0.1;
+            ctx.fillStyle = `rgba(255,255,255,${shimmer})`;
+            const sx = px + rng2.int(8, TILE_SIZE - 16);
+            const sy = py + rng2.int(8, TILE_SIZE - 16);
+            ctx.beginPath();
+            ctx.arc(sx + 4, sy + 4, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
     }

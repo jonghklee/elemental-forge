@@ -1295,6 +1295,7 @@ class Game {
         this.placeBuilding(tile.x, tile.y);
         this.dragPlacing = true;
         this.lastPlacedTile = `${tile.x},${tile.y}`;
+        this.lastPlacedTileCoord = { x: tile.x, y: tile.y };
       } else {
         // Select/inspect building
         const tile = this.camera.tileAt(sx, sy);
@@ -1332,12 +1333,25 @@ class Game {
       this.camera.y = this.dragStart.camY - dy;
     }
 
-    // Drag placing conveyors
+    // Drag placing conveyors with auto-direction
     if (this.dragPlacing && this.selectedBuilding === 'conveyor') {
       const key = `${tile.x},${tile.y}`;
       if (key !== this.lastPlacedTile) {
+        // Auto-detect direction from previous tile
+        if (this.lastPlacedTileCoord) {
+          const dx = tile.x - this.lastPlacedTileCoord.x;
+          const dy = tile.y - this.lastPlacedTileCoord.y;
+          if (Math.abs(dx) + Math.abs(dy) === 1) {
+            // Adjacent tile - set direction automatically
+            if (dx === 1) this.buildDirection = 'right';
+            else if (dx === -1) this.buildDirection = 'left';
+            else if (dy === 1) this.buildDirection = 'down';
+            else if (dy === -1) this.buildDirection = 'up';
+          }
+        }
         this.placeBuilding(tile.x, tile.y);
         this.lastPlacedTile = key;
+        this.lastPlacedTileCoord = { x: tile.x, y: tile.y };
       }
     }
 
@@ -1447,11 +1461,18 @@ class Game {
     if (!this.world.canPlace(tx, ty, size)) return;
 
     // Check cost
+    const missing = [];
     for (const [item, amount] of Object.entries(def.cost || {})) {
       if ((this.inventory[item] || 0) < amount) {
-        this.audio.play('error');
-        return;
+        missing.push(`${ITEMS[item]?.name || item}: need ${amount}, have ${this.inventory[item] || 0}`);
       }
+    }
+    if (missing.length > 0) {
+      this.audio.play('error');
+      if (!this.dragPlacing) { // Don't spam during drag
+        this.notifications.add(`Need: ${missing.join(', ')}`, '#f66');
+      }
+      return;
     }
 
     // Special check: extractor/infinite_well must be on resource

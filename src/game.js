@@ -3255,42 +3255,66 @@ class Game {
 
   drawConveyor(ctx, b, px, py) {
     const dir = DIR[b.direction];
+    const cx = px + TILE_SIZE/2;
+    const cy = py + TILE_SIZE/2;
 
-    // Animated belt lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth = 1;
+    // Belt track (darker inner area)
+    const trackW = TILE_SIZE * 0.6;
+    if (dir.x !== 0) {
+      ctx.fillStyle = 'rgba(30,30,50,0.5)';
+      ctx.fillRect(px, cy - trackW/2, TILE_SIZE, trackW);
+      // Track edges
+      ctx.strokeStyle = 'rgba(80,80,120,0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, cy - trackW/2); ctx.lineTo(px + TILE_SIZE, cy - trackW/2);
+      ctx.moveTo(px, cy + trackW/2); ctx.lineTo(px + TILE_SIZE, cy + trackW/2);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(30,30,50,0.5)';
+      ctx.fillRect(cx - trackW/2, py, trackW, TILE_SIZE);
+      ctx.strokeStyle = 'rgba(80,80,120,0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - trackW/2, py); ctx.lineTo(cx - trackW/2, py + TILE_SIZE);
+      ctx.moveTo(cx + trackW/2, py); ctx.lineTo(cx + trackW/2, py + TILE_SIZE);
+      ctx.stroke();
+    }
 
-    const offset = (this.totalTime * CONVEYOR_SPEED * TILE_SIZE) % 12;
+    // Animated chevrons (direction indicators)
+    const speed = this.completedResearch.has('faster_belts') ? CONVEYOR_SPEED * 1.5 : CONVEYOR_SPEED;
+    const offset = (this.totalTime * speed * TILE_SIZE) % 16;
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+    ctx.rect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
     ctx.clip();
 
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+
     if (dir.x !== 0) {
-      // Horizontal belt
-      for (let i = -1; i < 5; i++) {
-        const lx = px + i * 12 + (dir.x > 0 ? offset : -offset);
+      for (let i = -1; i < 4; i++) {
+        const lx = px + i * 16 + (dir.x > 0 ? offset : -offset);
+        // Chevron shape >>
         ctx.beginPath();
-        ctx.moveTo(lx, py + 4);
-        ctx.lineTo(lx, py + TILE_SIZE - 4);
+        ctx.moveTo(lx, cy - 6);
+        ctx.lineTo(lx + 4 * dir.x, cy);
+        ctx.lineTo(lx, cy + 6);
         ctx.stroke();
       }
     } else {
-      // Vertical belt
-      for (let i = -1; i < 5; i++) {
-        const ly = py + i * 12 + (dir.y > 0 ? offset : -offset);
+      for (let i = -1; i < 4; i++) {
+        const ly = py + i * 16 + (dir.y > 0 ? offset : -offset);
         ctx.beginPath();
-        ctx.moveTo(px + 4, ly);
-        ctx.lineTo(px + TILE_SIZE - 4, ly);
+        ctx.moveTo(cx - 6, ly);
+        ctx.lineTo(cx, ly + 4 * dir.y);
+        ctx.lineTo(cx + 6, ly);
         ctx.stroke();
       }
     }
 
     ctx.restore();
-
-    // Direction indicator
-    this.drawDirectionArrow(ctx, b, px, py, TILE_SIZE);
   }
 
   drawSplitter(ctx, b, px, py) {

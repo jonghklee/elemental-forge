@@ -1667,9 +1667,10 @@ class Game {
     // Check if can place
     if (!this.world.canPlace(tx, ty, size)) return;
 
-    // Check cost
+    // Check cost (skip in sandbox mode)
+    const isSandbox = this.activeChallenge?.modifier?.sandbox;
     const missing = [];
-    for (const [item, amount] of Object.entries(def.cost || {})) {
+    if (!isSandbox) for (const [item, amount] of Object.entries(def.cost || {})) {
       if ((this.inventory[item] || 0) < amount) {
         missing.push(`${ITEMS[item]?.name || item}: need ${amount}, have ${this.inventory[item] || 0}`);
       }
@@ -2716,6 +2717,17 @@ class Game {
     this.activeChallenge = { ...challenge, startTime: 0 };
     if (!this.challengeRecords) this.challengeRecords = {};
     this.showChallenges = false;
+
+    // Sandbox mode: unlock everything
+    if (challenge.modifier?.sandbox) {
+      this.completedResearch = new Set(Object.keys(RESEARCH_TREE));
+      this.stats.researchCompleted = this.completedResearch.size;
+      for (const id of Object.keys(ITEMS)) {
+        this.inventory[id] = 9999;
+      }
+      this.notifications.add('Sandbox Mode: all items & research unlocked!', '#4ff');
+    }
+
     this.notifications.add(`Challenge started: ${challenge.name}!`, '#fd0');
     this.updateBuildPanel();
     this.updateResourceDisplay();
@@ -4583,6 +4595,8 @@ const CHALLENGE_MODES = [
     modifier: { maxExtractors: 2 }, goal: 'items_500', bestKey: 'best_purist' },
   { id: 'marathon', name: 'Marathon', desc: 'Produce 50,000 items total', icon: '🏃',
     modifier: {}, goal: 'items_50000', bestKey: 'best_marathon' },
+  { id: 'sandbox', name: 'Sandbox', desc: 'Unlimited resources, all research unlocked', icon: '🧪',
+    modifier: { sandbox: true }, goal: 'none', bestKey: null },
 ];
 
 // ============================================================

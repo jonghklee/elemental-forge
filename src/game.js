@@ -835,6 +835,95 @@ class ParticleSystem {
 }
 
 // ============================================================
+// FLOATING TEXT SYSTEM
+// ============================================================
+class FloatingTextSystem {
+  constructor() {
+    this.texts = [];
+  }
+
+  add(x, y, text, color = '#fff', size = 12) {
+    this.texts.push({
+      x, y, text, color, size,
+      life: 1.2,
+      maxLife: 1.2,
+      vy: -30,
+    });
+    // Cap to prevent memory issues
+    if (this.texts.length > 50) this.texts.shift();
+  }
+
+  update(dt) {
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const t = this.texts[i];
+      t.y += t.vy * dt;
+      t.vy *= 0.97;
+      t.life -= dt;
+      if (t.life <= 0) this.texts.splice(i, 1);
+    }
+  }
+
+  draw(ctx) {
+    for (const t of this.texts) {
+      const alpha = Math.min(1, t.life / (t.maxLife * 0.3));
+      ctx.globalAlpha = alpha;
+      ctx.font = `bold ${t.size}px "Segoe UI", sans-serif`;
+      ctx.fillStyle = t.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(t.text, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+}
+
+// ============================================================
+// WORLD EVENTS SYSTEM
+// ============================================================
+const WORLD_EVENTS = [
+  {
+    id: 'production_surge',
+    name: 'Production Surge',
+    desc: 'All machines work 50% faster!',
+    duration: 60,
+    color: '#4f4',
+    effect: { machineSpeed: 0.67 },
+  },
+  {
+    id: 'extraction_boom',
+    name: 'Extraction Boom',
+    desc: 'Extractors produce 2x faster!',
+    duration: 60,
+    color: '#fa0',
+    effect: { extractorSpeed: 0.5 },
+  },
+  {
+    id: 'belt_rush',
+    name: 'Belt Rush',
+    desc: 'Conveyors move 3x faster!',
+    duration: 45,
+    color: '#4af',
+    effect: { beltSpeed: 3 },
+  },
+  {
+    id: 'golden_age',
+    name: 'Golden Age',
+    desc: 'All production doubled! Research costs halved!',
+    duration: 90,
+    color: '#fd0',
+    effect: { machineSpeed: 0.5, extractorSpeed: 0.5 },
+  },
+  {
+    id: 'element_storm',
+    name: 'Elemental Storm',
+    desc: 'Free resources rain from the sky!',
+    duration: 30,
+    color: '#f4f',
+    effect: { freeResources: true },
+  },
+];
+
+// ============================================================
 // NOTIFICATION SYSTEM
 // ============================================================
 class NotificationSystem {
@@ -1040,7 +1129,13 @@ class Game {
     this.world = new World(WORLD_WIDTH, WORLD_HEIGHT);
     this.camera = new Camera(this.canvas);
     this.particles = new ParticleSystem();
+    this.floatingTexts = new FloatingTextSystem();
     this.notifications = new NotificationSystem();
+
+    // World events
+    this.activeEvent = null;
+    this.eventTimer = 0;
+    this.nextEventTime = 180 + Math.random() * 120; // first event in 3-5 minutes
     this.audio = new AudioSystem();
 
     // Game state
@@ -2141,6 +2236,50 @@ class Game {
   // ============================================================
   // ENTITY SELECTION / SIDE PANEL
   // ============================================================
+  // World events
+  updateWorldEvents(dt) {
+    // Decrement active event
+    if (this.activeEvent) {
+      this.activeEvent.remaining -= dt;
+      if (this.activeEvent.remaining <= 0) {
+        this.notifications.add(`Event ended: ${this.activeEvent.name}`, '#888');
+        this.activeEvent = null;
+      }
+
+      // Element storm: free resources
+      if (this.activeEvent && this.activeEvent.effect.freeResources) {
+        if (Math.random() < dt * 2) {
+          const elements = ['terra', 'aqua', 'ignis', 'aether'];
+          const el = elements[Math.floor(Math.random() * 4)];
+          this.inventory[el] = (this.inventory[el] || 0) + 1;
+        }
+      }
+    }
+
+    // Spawn new events periodically
+    this.eventTimer += dt;
+    if (!this.activeEvent && this.eventTimer >= this.nextEventTime && this.stats.itemsCrafted >= 10) {
+      this.eventTimer = 0;
+      this.nextEventTime = 180 + Math.random() * 240;
+      const event = WORLD_EVENTS[Math.floor(Math.random() * WORLD_EVENTS.length)];
+      this.activeEvent = {
+        ...event,
+        remaining: event.duration,
+      };
+      this.audio.play('achievement');
+      this.notifications.add(`Event: ${event.name} - ${event.desc}`, event.color);
+    }
+  }
+
+  getEventSpeedMultiplier(type) {
+    if (!this.activeEvent || !this.activeEvent.effect) return 1;
+    const e = this.activeEvent.effect;
+    if (type === 'extractor' && e.extractorSpeed) return e.extractorSpeed;
+    if (type === 'machine' && e.machineSpeed) return e.machineSpeed;
+    if (type === 'belt' && e.beltSpeed) return e.beltSpeed;
+    return 1;
+  }
+
   // Building upgrade system
   canUpgradeBuilding(b) {
     if (!b || b.type === 'conveyor' || b.type === 'trash') return false;
@@ -3909,6 +4048,14 @@ window.addEventListener('load', () => {
       const contractDt = (this.lastRawDt || 0.016) * this.gameSpeed;
       this.updateContracts(contractDt);
     }
+
+    // Floating texts
+    if (this.floatingTexts) {
+      this.floatingTexts.update((this.lastRawDt || 0.016) * this.gameSpeed);
+    }
+
+    // World events
+    this.updateWorldEvents((this.lastRawDt || 0.016) * this.gameSpeed);
   };
 
   // Enhanced extractor
@@ -3981,6 +4128,17 @@ window.addEventListener('load', () => {
           this.productionCounts = this.productionCounts || {};
           this.productionCounts[b.outputBuffer] = (this.productionCounts[b.outputBuffer] || 0) + 1;
           if (this.recordProductionForContracts) this.recordProductionForContracts(b.outputBuffer);
+        }
+
+        // Floating text
+        if (this.floatingTexts && ITEMS[b.outputBuffer]) {
+          this.floatingTexts.add(
+            b.x * TILE_SIZE + b.size * TILE_SIZE / 2,
+            b.y * TILE_SIZE,
+            `+1 ${ITEMS[b.outputBuffer].name}`,
+            ITEMS[b.outputBuffer].color,
+            10
+          );
         }
 
         this.audio.play('craft');
@@ -4084,8 +4242,40 @@ window.addEventListener('load', () => {
 
     this.particles.draw(ctx);
 
+    // Floating texts (in world space)
+    if (this.floatingTexts) {
+      this.floatingTexts.draw(ctx);
+    }
+
     // HUD
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // Active event banner
+    if (this.activeEvent) {
+      const evW = 300;
+      const evX = canvas.width / 2 - evW / 2;
+      const evY = 52;
+      ctx.fillStyle = 'rgba(10,10,30,0.85)';
+      ctx.strokeStyle = this.activeEvent.color + '88';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(evX, evY, evW, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = this.activeEvent.color;
+      ctx.textAlign = 'center';
+      const remaining = Math.ceil(this.activeEvent.remaining);
+      ctx.fillText(`${this.activeEvent.name} (${remaining}s)`, canvas.width / 2, evY + 18);
+      ctx.textAlign = 'left';
+
+      // Progress bar
+      const pct = this.activeEvent.remaining / this.activeEvent.duration;
+      ctx.fillStyle = this.activeEvent.color + '44';
+      ctx.fillRect(evX + 2, evY + 24, (evW - 4) * pct, 2);
+    }
+
     this.notifications.draw(ctx, canvas.width, canvas.height);
 
     // Tutorial overlay
@@ -4613,6 +4803,9 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      activeEvent: this.activeEvent,
+      eventTimer: this.eventTimer,
+      nextEventTime: this.nextEventTime,
       blueprints: this.blueprintSystem ? this.blueprintSystem.blueprints : [],
       buildings: this.buildings.map(b => ({
         type: b.type, x: b.x, y: b.y, size: b.size,
@@ -4675,6 +4868,9 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      this.activeEvent = save.activeEvent || null;
+      this.eventTimer = save.eventTimer || 0;
+      this.nextEventTime = save.nextEventTime || 180;
       if (this.blueprintSystem && save.blueprints) {
         this.blueprintSystem.blueprints = save.blueprints;
       }
@@ -4915,6 +5111,7 @@ Game.prototype.initEnhancements = function() {
     if (this.completedResearch.has('faster_extractors')) mul *= 0.667;
     if (this.ascensionLevel >= 1) mul *= 0.5;
     if (this.ascensionLevel >= 6) mul *= 0.33;
+    if (this.getEventSpeedMultiplier) mul *= this.getEventSpeedMultiplier('extractor');
     return mul;
   };
 
@@ -4922,6 +5119,7 @@ Game.prototype.initEnhancements = function() {
     let mul = 1;
     if (this.completedResearch.has('faster_belts')) mul *= 1.5;
     if (this.ascensionLevel >= 3) mul *= 2;
+    if (this.getEventSpeedMultiplier) mul *= this.getEventSpeedMultiplier('belt');
     return mul;
   };
 
@@ -4930,6 +5128,7 @@ Game.prototype.initEnhancements = function() {
     if (this.completedResearch.has('faster_machines')) mul *= 0.6;
     if (this.ascensionLevel >= 2) mul *= 0.5;
     if (this.ascensionLevel >= 9) mul *= 0.33;
+    if (this.getEventSpeedMultiplier) mul *= this.getEventSpeedMultiplier('machine');
     return mul;
   };
 };

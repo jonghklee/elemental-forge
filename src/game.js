@@ -2572,6 +2572,8 @@ class Game {
         this.achievementsEarned.add(ach.id);
         this.audio.play('achievement');
         this.notifications.add(`Achievement: ${ach.name}!`, '#fd0');
+        // Show banner popup
+        this._achievementBanner = { name: ach.name, desc: ach.desc, time: 3.5 };
       }
     }
   }
@@ -5319,6 +5321,47 @@ window.addEventListener('load', () => {
       const ftName = this.followTarget ? (BUILDINGS[this.followTarget.type]?.name || this.followTarget.type) : '?';
       ctx.fillText(`Following: ${ftName} at (${this.followTarget?.x},${this.followTarget?.y})  |  Press F to stop`, canvas.width / 2, canvas.height - 135);
       ctx.textAlign = 'left';
+    }
+
+    // Achievement banner
+    if (this._achievementBanner && this._achievementBanner.time > 0) {
+      this._achievementBanner.time -= (this.lastRawDt || 0.016);
+      const ab = this._achievementBanner;
+      const alpha = Math.min(1, ab.time, (3.5 - (3.5 - ab.time)) > 3 ? (3.5 - ab.time) / 0.5 : 1);
+      ctx.globalAlpha = alpha;
+
+      const bw = 350;
+      const bh = 60;
+      const bx = canvas.width / 2 - bw / 2;
+      const by = canvas.height * 0.2;
+
+      ctx.fillStyle = 'rgba(20,15,5,0.92)';
+      ctx.strokeStyle = 'rgba(255,200,50,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gold accent line
+      ctx.fillStyle = '#fd0';
+      ctx.fillRect(bx + 10, by + bh - 4, bw - 20, 2);
+
+      ctx.font = 'bold 10px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#a88';
+      ctx.textAlign = 'center';
+      ctx.fillText('ACHIEVEMENT UNLOCKED', canvas.width / 2, by + 18);
+
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fd0';
+      ctx.fillText(ab.name, canvas.width / 2, by + 38);
+
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#aa8';
+      ctx.fillText(ab.desc, canvas.width / 2, by + 52);
+
+      ctx.textAlign = 'left';
+      ctx.globalAlpha = 1;
     }
 
     // Research flash

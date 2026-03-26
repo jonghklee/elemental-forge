@@ -1636,6 +1636,21 @@ class Game {
   rotateBuildDirection() {
     const idx = DIR_LIST.indexOf(this.buildDirection);
     this.buildDirection = DIR_LIST[(idx + 1) % 4];
+    this.updateBuildPanel();
+    // Quick rotate sound
+    if (this.audio?.ctx) {
+      try {
+        const osc = this.audio.ctx.createOscillator();
+        const gain = this.audio.ctx.createGain();
+        osc.connect(gain); gain.connect(this.audio.ctx.destination);
+        osc.frequency.value = 800;
+        osc.type = 'sine';
+        gain.gain.setValueAtTime(this.audio.volume * 0.08, this.audio.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.audio.ctx.currentTime + 0.06);
+        osc.start(this.audio.ctx.currentTime);
+        osc.stop(this.audio.ctx.currentTime + 0.06);
+      } catch(e) {}
+    }
   }
 
   selectBuildingType(type) {

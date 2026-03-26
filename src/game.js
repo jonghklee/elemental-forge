@@ -6272,6 +6272,7 @@ window.addEventListener('load', () => {
       ['WASD / Arrows', 'Move camera'],
       ['Scroll', 'Zoom in/out'],
       ['Space', 'Pause / Unpause'],
+      ['+/-', 'Increase / Decrease game speed'],
       ['T', 'Research panel'],
       ['G', 'Goals panel'],
       ['P', 'Production statistics'],
@@ -7269,6 +7270,18 @@ window.addEventListener('load', () => {
         e.preventDefault();
         this.paused = !this.paused;
         break;
+      case '+': case '=': {
+        const sp = [1,2,5,10,20];
+        const ci = sp.indexOf(this.gameSpeed);
+        if (ci < sp.length - 1) { this.gameSpeed = sp[ci+1]; this.paused = false; this.buildSpeedControls(); }
+        break;
+      }
+      case '-': case '_': {
+        const sp2 = [1,2,5,10,20];
+        const ci2 = sp2.indexOf(this.gameSpeed);
+        if (ci2 > 0) { this.gameSpeed = sp2[ci2-1]; this.buildSpeedControls(); }
+        break;
+      }
     }
   };
 

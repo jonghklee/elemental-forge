@@ -5313,13 +5313,27 @@ window.addEventListener('load', () => {
     // Selected building info bar
     if (this.selectedBuilding && !this.showTitleScreen) {
       const def = BUILDINGS[this.selectedBuilding];
+      const isMachine = ['furnace','refinery','synthesizer'].includes(this.selectedBuilding);
+      const barH = isMachine ? 36 : 22;
       ctx.fillStyle = 'rgba(15,15,30,0.85)';
-      ctx.fillRect(0, 48, canvas.width, 22);
+      ctx.fillRect(0, 48, canvas.width, barH);
       ctx.font = '12px "Segoe UI", sans-serif';
       ctx.fillStyle = '#aac';
       ctx.textAlign = 'center';
       const costStr = Object.entries(def.cost || {}).map(([k,v]) => `${v} ${ITEMS[k]?.name || k}`).join(', ') || 'Free';
       ctx.fillText(`${def.name}: ${def.desc}  |  Cost: ${costStr}  |  R: rotate  |  Right-click: cancel`, canvas.width / 2, 63);
+      // Show available recipes for machines
+      if (isMachine) {
+        const recipes = this.getRecipesForMachine ? this.getRecipesForMachine(this.selectedBuilding) : [];
+        if (recipes.length > 0) {
+          ctx.font = '10px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#779';
+          const recipeStrs = recipes.slice(0, 6).map(r =>
+            r.inputs.map(i => ITEMS[i]?.name?.charAt(0) || '?').join('+') + '→' + (ITEMS[r.output]?.name || '?')
+          );
+          ctx.fillText('Recipes: ' + recipeStrs.join('  |  ') + (recipes.length > 6 ? '  ...' : ''), canvas.width / 2, 78);
+        }
+      }
       ctx.textAlign = 'left';
     }
 

@@ -2659,6 +2659,56 @@ class Game {
     }
   }
 
+  // Challenge mode
+  startChallenge(challenge) {
+    // Reset game state
+    [...this.buildings].forEach(b => this.world.removeBuilding(b.x, b.y));
+    this.buildings = [];
+    this.inventory = { terra: 5, aqua: 5, ignis: 5, aether: 5 };
+    this.completedResearch = new Set();
+    this.stats = { itemsExtracted: 0, itemsCrafted: 0, beltsPlaced: 0, buildingsPlaced: 0, researchCompleted: 0, highestTier: 0 };
+    this.totalTime = 0;
+    this.world = new World(WORLD_WIDTH, WORLD_HEIGHT);
+    this.camera.x = 100 * TILE_SIZE;
+    this.camera.y = 100 * TILE_SIZE;
+
+    this.activeChallenge = { ...challenge, startTime: 0 };
+    if (!this.challengeRecords) this.challengeRecords = {};
+    this.showChallenges = false;
+    this.notifications.add(`Challenge started: ${challenge.name}!`, '#fd0');
+    this.updateBuildPanel();
+    this.updateResourceDisplay();
+    this.minimapDirty = true;
+  }
+
+  checkChallengeComplete() {
+    if (!this.activeChallenge) return;
+    const ch = this.activeChallenge;
+    let completed = false;
+    let score = this.totalTime;
+
+    if (ch.goal === 'singularity' && this.everProduced?.has('singularity')) completed = true;
+    if (ch.goal === 'items_1000' && this.stats.itemsExtracted + this.stats.itemsCrafted >= 1000) completed = true;
+    if (ch.goal === 'items_500' && this.stats.itemsExtracted + this.stats.itemsCrafted >= 500) completed = true;
+    if (ch.goal === 'items_50000' && this.stats.itemsExtracted + this.stats.itemsCrafted >= 50000) completed = true;
+
+    if (ch.scoreType === 'buildings') score = this.stats.buildingsPlaced;
+
+    if (completed) {
+      const bestKey = ch.bestKey;
+      const prev = this.challengeRecords[bestKey];
+      const isNewBest = !prev || (ch.scoreType === 'buildings' ? score < prev : score < prev);
+
+      if (isNewBest) {
+        this.challengeRecords[bestKey] = score;
+      }
+
+      this.audio.play('achievement');
+      this.notifications.add(`Challenge "${ch.name}" COMPLETE! ${isNewBest ? 'NEW BEST!' : ''}`, '#fd0');
+      this.activeChallenge = null;
+    }
+  }
+
   // Recipe cache - rebuild when research count changes
   getRecipesForMachine(machineType) {
     const currentCount = this.completedResearch.size;
@@ -4386,6 +4436,22 @@ const MILESTONES = [
 ];
 
 // ============================================================
+// CHALLENGE MODES - special constraint runs for replayability
+// ============================================================
+const CHALLENGE_MODES = [
+  { id: 'speedrun', name: 'Speed Run', desc: 'Reach Singularity as fast as possible', icon: '⚡',
+    modifier: { gameSpeedMin: 1 }, goal: 'singularity', bestKey: 'best_speedrun' },
+  { id: 'minimalist', name: 'Minimalist', desc: 'Reach Singularity with fewest buildings', icon: '📐',
+    modifier: {}, goal: 'singularity', bestKey: 'best_minimalist', scoreType: 'buildings' },
+  { id: 'no_research', name: 'Raw Power', desc: 'Produce 1000 items without researching', icon: '💪',
+    modifier: { noResearch: true }, goal: 'items_1000', bestKey: 'best_noResearch' },
+  { id: 'one_element', name: 'Purist', desc: 'Produce 500 items using only 2 extractors', icon: '🎯',
+    modifier: { maxExtractors: 2 }, goal: 'items_500', bestKey: 'best_purist' },
+  { id: 'marathon', name: 'Marathon', desc: 'Produce 50,000 items total', icon: '🏃',
+    modifier: {}, goal: 'items_50000', bestKey: 'best_marathon' },
+];
+
+// ============================================================
 // GOALS / CHALLENGES SYSTEM
 // ============================================================
 const GOALS = [
@@ -5120,6 +5186,11 @@ window.addEventListener('load', () => {
       this.drawSettingsPanel(ctx);
     }
 
+    // Challenge mode panel
+    if (this.showChallenges) {
+      this.drawChallengesPanel(ctx);
+    }
+
     // Encyclopedia panel
     if (this.showEncyclopedia) {
       this.drawEncyclopedia(ctx);
@@ -5161,6 +5232,19 @@ window.addEventListener('load', () => {
         ctx.fillText(tip, canvas.width / 2, 92);
         ctx.textAlign = 'left';
       }
+    }
+
+    // Active challenge indicator
+    if (this.activeChallenge) {
+      ctx.fillStyle = 'rgba(10,10,30,0.8)';
+      ctx.beginPath();
+      ctx.roundRect(canvas.width - 220, 54, 210, 24, 4);
+      ctx.fill();
+      ctx.font = 'bold 11px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#fd0';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${this.activeChallenge.icon} ${this.activeChallenge.name}`, canvas.width - 15, 70);
+      ctx.textAlign = 'left';
     }
 
     // Combo counter display
@@ -5376,6 +5460,77 @@ window.addEventListener('load', () => {
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
     }
+  };
+
+  origProto.drawChallengesPanel = function(ctx) {
+    const w = 550;
+    const h = 380;
+    const x = this.canvas.width / 2 - w / 2;
+    const y = this.canvas.height / 2 - h / 2;
+
+    ctx.fillStyle = 'rgba(8,8,20,0.97)';
+    ctx.strokeStyle = 'rgba(200,150,50,0.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 18px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#fd0';
+    ctx.textAlign = 'center';
+    ctx.fillText('Challenge Modes', x + w/2, y + 28);
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#888';
+    ctx.fillText('Special constraint runs for experienced players', x + w/2, y + 46);
+
+    this._challengeBtns = [];
+    let cy = y + 65;
+    for (const ch of CHALLENGE_MODES) {
+      const active = this.activeChallenge?.id === ch.id;
+      const best = this.challengeRecords?.[ch.bestKey];
+
+      ctx.fillStyle = active ? 'rgba(60,60,30,0.6)' : 'rgba(30,30,50,0.5)';
+      ctx.strokeStyle = active ? 'rgba(200,200,50,0.4)' : 'rgba(60,60,100,0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x + 15, cy, w - 30, 50, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 14px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = active ? '#fd0' : '#ccd';
+      ctx.fillText(`${ch.icon} ${ch.name}`, x + 25, cy + 20);
+
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#889';
+      ctx.fillText(ch.desc, x + 25, cy + 38);
+
+      // Best score
+      ctx.textAlign = 'right';
+      if (best) {
+        ctx.fillStyle = '#cc8';
+        ctx.fillText(`Best: ${ch.scoreType === 'buildings' ? best + ' buildings' : this.formatTime(best)}`, x + w - 25, cy + 20);
+      }
+      if (!active) {
+        ctx.fillStyle = '#4af';
+        ctx.fillText('Start', x + w - 25, cy + 38);
+      } else {
+        ctx.fillStyle = '#fa0';
+        ctx.fillText('Active!', x + w - 25, cy + 38);
+      }
+      ctx.textAlign = 'left';
+
+      this._challengeBtns.push({ x: x + 15, y: cy, w: w - 30, h: 50, challenge: ch });
+      cy += 56;
+    }
+
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#555';
+    ctx.textAlign = 'center';
+    ctx.fillText('Starting a challenge resets your current game. Press Escape to close.', x + w/2, y + h - 12);
+    ctx.textAlign = 'left';
   };
 
   origProto.drawSettingsPanel = function(ctx) {
@@ -5668,6 +5823,7 @@ window.addEventListener('load', () => {
       ['Shift+drag', 'Blueprint: select area to copy'],
       ['Ctrl+V', 'Blueprint: paste copied buildings'],
       ['E', 'Recipe Encyclopedia'],
+      ['J', 'Challenge Modes (special constraint runs)'],
       ['I', 'Inserter (grab & place between buildings)'],
       ['F', 'Follow mode (select building first)'],
       ['Ctrl+Z', 'Undo last placement/removal'],
@@ -6257,6 +6413,8 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      challengeRecords: this.challengeRecords || {},
+      activeChallenge: this.activeChallenge || null,
       bookmarks: this.bookmarks || [],
       records: this.records || {},
       earnedMilestones: this.earnedMilestones ? [...this.earnedMilestones] : [],
@@ -6327,6 +6485,8 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      this.challengeRecords = save.challengeRecords || {};
+      this.activeChallenge = save.activeChallenge || null;
       if (save.bookmarks) this.bookmarks = save.bookmarks;
       if (save.records) this.records = { ...this.records, ...save.records };
       this.earnedMilestones = new Set(save.earnedMilestones || []);
@@ -6443,6 +6603,10 @@ window.addEventListener('load', () => {
       }
       return;
     }
+    if (e.key.toLowerCase() === 'j' && !e.ctrlKey && !this.showTitleScreen) {
+      this.showChallenges = !this.showChallenges;
+      return;
+    }
     if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !this.showTitleScreen) {
       this.showEncyclopedia = !this.showEncyclopedia;
       this.encyclopediaTab = -1;
@@ -6547,6 +6711,21 @@ window.addEventListener('load', () => {
   // Enhanced mouse down for tutorial dismiss
   const origOnMouseDown = origProto.onMouseDown;
   origProto.onMouseDown = function(e) {
+    // Challenge clicks
+    if (this.showChallenges && this._challengeBtns) {
+      const rect3 = this.canvas.getBoundingClientRect();
+      const mx3 = e.clientX - rect3.left;
+      const my3 = e.clientY - rect3.top;
+      for (const btn of this._challengeBtns) {
+        if (mx3 >= btn.x && mx3 <= btn.x + btn.w && my3 >= btn.y && my3 <= btn.y + btn.h) {
+          if (confirm(`Start "${btn.challenge.name}" challenge? This will reset your current game.`)) {
+            this.startChallenge(btn.challenge);
+          }
+          return;
+        }
+      }
+    }
+
     // Settings clicks
     if (this.showSettings) {
       const rect2 = this.canvas.getBoundingClientRect();
@@ -6840,6 +7019,7 @@ Game.prototype.update = function(dt) {
   if (this.frame % 60 === 0) {
     this.checkAchievements();
     this.checkMilestones();
+    if (this.activeChallenge) this.checkChallengeComplete();
     // Update records
     if (this.records) {
       const total = this.stats.itemsExtracted + this.stats.itemsCrafted;

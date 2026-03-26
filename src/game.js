@@ -5440,13 +5440,21 @@ window.addEventListener('load', () => {
       this._placementCount = 0;
     }
 
-    // Quick tip (context-sensitive)
+    // Smart guide tip (what to do next)
     if (!this.showTitleScreen && !this.showSettings && this.camera.zoom >= 0.5 && !this.selectedBuilding) {
       let tip = null;
       if (this.stats.buildingsPlaced === 0) tip = 'Tip: Press 1 to select Extractor, click on a colored deposit to place it';
       else if (this.stats.beltsPlaced === 0 && this.stats.itemsExtracted > 0) tip = 'Tip: Press 2 for Conveyor Belts, R to rotate, drag to place multiple';
       else if (this.stats.itemsCrafted === 0 && this.stats.beltsPlaced > 2) tip = 'Tip: Press 6 for Furnace, feed 2 different elements into it via conveyors';
       else if (this.stats.researchCompleted === 0 && this.stats.itemsCrafted > 10) tip = 'Tip: Press T to open Research, click nodes to invest items';
+      else if (this.stats.researchCompleted > 0 && this.stats.highestTier < 2 && this.completedResearch.has('advanced_compounds'))
+        tip = 'Tip: Press 7 for Refinery (needs Crystal+Metal). Combine Tier 1 items into Tier 2!';
+      else if (this.stats.highestTier >= 2 && !this.completedResearch.has('synthesis') && this.stats.researchCompleted >= 5)
+        tip = 'Tip: Research Synthesis to unlock Synthesizer (press T). Then craft Tier 3 materials!';
+      else if (this.stats.highestTier >= 3 && !this.everProduced?.has('singularity'))
+        tip = 'Goal: Create a Singularity! Need Void Shard + Philosopher\'s Stone + Eternium in Synthesizer';
+      else if (this.everProduced?.has('singularity') && (this.ascensionLevel || 0) === 0)
+        tip = 'Tip: Press H to Ascend! Keep research, gain permanent bonuses, start fresh stronger';
       else if (this.selectedBuilding === 'conveyor') tip = 'Drag to place multiple  |  Auto-direction on drag  |  R to rotate manually';
 
       if (tip) {

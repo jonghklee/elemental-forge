@@ -5341,6 +5341,20 @@ window.addEventListener('load', () => {
     ctx.textAlign = 'left';
   };
 
+  // Get full production chain for an item (recursive)
+  origProto.getProductionChain = function(itemId, depth = 0) {
+    if (depth > 10) return null; // prevent infinite recursion
+    const recipe = RECIPES.find(r => r.output === itemId);
+    if (!recipe) return { item: itemId, tier: ITEMS[itemId]?.tier || 0, base: true };
+    return {
+      item: itemId,
+      tier: ITEMS[itemId]?.tier || 0,
+      recipe: recipe,
+      machine: recipe.machine,
+      inputs: recipe.inputs.map(inp => this.getProductionChain(inp, depth + 1)),
+    };
+  };
+
   origProto.drawEncyclopedia = function(ctx) {
     const w = 650;
     const h = 520;
@@ -5384,6 +5398,7 @@ window.addEventListener('load', () => {
 
     const scrollOffset = this.encyclopediaScroll || 0;
     let cy = y + 70;
+    this._encyclopediaItemBtns = [];
     const maxY = y + h - 30;
 
     ctx.textAlign = 'left';
@@ -5428,6 +5443,36 @@ window.addEventListener('load', () => {
         ctx.fillStyle = '#888';
         ctx.fillText(`Produced: ${this.productionCounts[id].toLocaleString()}`, x + w - 20, cy + 2);
         ctx.textAlign = 'left';
+      }
+
+      // Store click bounds for chain view
+      if (!this._encyclopediaItemBtns) this._encyclopediaItemBtns = [];
+      this._encyclopediaItemBtns.push({ x: x + 10, y: cy - 12, w: w - 20, h: 48, id });
+
+      // Show production chain if this item is selected
+      if (this.encyclopediaSelectedItem === id && discovered && recipe) {
+        cy += 4;
+        // Draw chain preview
+        const chain = this.getProductionChain(id);
+        if (chain && chain.inputs) {
+          ctx.fillStyle = 'rgba(30,40,60,0.8)';
+          ctx.fillRect(x + 20, cy, w - 40, 24);
+          ctx.font = '10px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#99b';
+          ctx.textAlign = 'left';
+          // Flatten chain to show full tree
+          const flatChain = [];
+          const flatten = (node, depth) => {
+            if (!node) return;
+            flatChain.push({ name: ITEMS[node.item]?.name || node.item, color: ITEMS[node.item]?.color || '#888', base: node.base, machine: node.machine });
+            if (node.inputs) node.inputs.forEach(inp => flatten(inp, depth + 1));
+          };
+          flatten(chain, 0);
+          const chainStr = flatChain.filter(c => c.base).map(c => c.name).join(' + ') + ` → ${ITEMS[id]?.name}`;
+          ctx.fillText(`Full chain: ${chainStr}`, x + 28, cy + 16);
+          ctx.textAlign = 'left';
+          cy += 28;
+        }
       }
 
       cy += 52;
@@ -6356,16 +6401,29 @@ window.addEventListener('load', () => {
       }
     }
 
-    // Encyclopedia tab clicks
-    if (this.showEncyclopedia && this._encyclopediaTabs) {
+    // Encyclopedia clicks
+    if (this.showEncyclopedia) {
       const rect2 = this.canvas.getBoundingClientRect();
       const mx2 = e.clientX - rect2.left;
       const my2 = e.clientY - rect2.top;
-      for (const tab of this._encyclopediaTabs) {
-        if (mx2 >= tab.x && mx2 <= tab.x + tab.w && my2 >= tab.y && my2 <= tab.y + tab.h) {
-          this.encyclopediaTab = tab.tier;
-          this.encyclopediaScroll = 0;
-          return;
+      // Tab clicks
+      if (this._encyclopediaTabs) {
+        for (const tab of this._encyclopediaTabs) {
+          if (mx2 >= tab.x && mx2 <= tab.x + tab.w && my2 >= tab.y && my2 <= tab.y + tab.h) {
+            this.encyclopediaTab = tab.tier;
+            this.encyclopediaScroll = 0;
+            this.encyclopediaSelectedItem = null;
+            return;
+          }
+        }
+      }
+      // Item clicks - toggle production chain
+      if (this._encyclopediaItemBtns) {
+        for (const btn of this._encyclopediaItemBtns) {
+          if (mx2 >= btn.x && mx2 <= btn.x + btn.w && my2 >= btn.y && my2 <= btn.y + btn.h) {
+            this.encyclopediaSelectedItem = this.encyclopediaSelectedItem === btn.id ? null : btn.id;
+            return;
+          }
         }
       }
     }

@@ -51,6 +51,10 @@ const COLORS = {
   philosophers_stone: '#FFD700',
   eternium:  '#00FFCC',
   singularity: '#FFFFFF',
+  dark_matter: '#110033',
+  cosmic_dust: '#CCAAFF',
+  omega_crystal: '#FF00FF',
+  genesis_spark: '#FFFFFF',
   bg:        '#1a1a2e',
   grid:      '#222244',
   gridLine:  '#2a2a4a',
@@ -121,6 +125,11 @@ const ITEMS = {
   eternium:  { name: 'Eternium',  tier: 4, color: COLORS.eternium,  desc: 'Steel + Prism' },
   // Tier 5 - Mythic
   singularity: { name: 'Singularity', tier: 5, color: COLORS.singularity, desc: 'The ultimate creation' },
+  // Tier 6 - Ascension (post-game)
+  dark_matter:    { name: 'Dark Matter',    tier: 6, color: '#110033', desc: 'Void Shard + Singularity' },
+  cosmic_dust:    { name: 'Cosmic Dust',    tier: 6, color: '#CCAAFF', desc: "Philosopher's Stone + Singularity" },
+  omega_crystal:  { name: 'Omega Crystal',  tier: 6, color: '#FF00FF', desc: 'Eternium + Singularity' },
+  genesis_spark:  { name: 'Genesis Spark',  tier: 7, color: '#FFFFFF', desc: 'The spark of creation itself' },
 };
 
 // ============================================================
@@ -163,6 +172,12 @@ const RECIPES = [
   { id: 'eternium',  inputs: ['steel', 'prism'],        output: 'eternium',  machine: 'synthesizer', tier: 4, research: 'eternal_materials' },
   // Tier 5
   { id: 'singularity', inputs: ['void_shard', 'philosophers_stone', 'eternium'], output: 'singularity', machine: 'synthesizer', tier: 5, research: 'singularity_theory' },
+  // Tier 6 - Post-Ascension
+  { id: 'dark_matter', inputs: ['void_shard', 'singularity'], output: 'dark_matter', machine: 'synthesizer', tier: 6, research: 'dark_science' },
+  { id: 'cosmic_dust', inputs: ['philosophers_stone', 'singularity'], output: 'cosmic_dust', machine: 'synthesizer', tier: 6, research: 'cosmic_alchemy' },
+  { id: 'omega_crystal', inputs: ['eternium', 'singularity'], output: 'omega_crystal', machine: 'synthesizer', tier: 6, research: 'omega_synthesis' },
+  // Tier 7 - Ultimate
+  { id: 'genesis_spark', inputs: ['dark_matter', 'cosmic_dust', 'omega_crystal'], output: 'genesis_spark', machine: 'synthesizer', tier: 7, research: 'genesis' },
 ];
 
 // ============================================================
@@ -551,6 +566,34 @@ const RESEARCH_TREE = {
     cost: { void_shard: 20, philosophers_stone: 20, eternium: 20 },
     tier: 5,
     requires: ['void_studies', 'transmutation', 'eternal_materials'],
+  },
+  dark_science: {
+    name: 'Dark Science',
+    desc: 'Unlocks Dark Matter synthesis (requires Ascension 1+)',
+    cost: { void_shard: 30, singularity: 5 },
+    tier: 6,
+    requires: ['singularity_theory'],
+  },
+  cosmic_alchemy: {
+    name: 'Cosmic Alchemy',
+    desc: 'Unlocks Cosmic Dust synthesis (requires Ascension 1+)',
+    cost: { philosophers_stone: 30, singularity: 5 },
+    tier: 6,
+    requires: ['singularity_theory'],
+  },
+  omega_synthesis: {
+    name: 'Omega Synthesis',
+    desc: 'Unlocks Omega Crystal synthesis (requires Ascension 2+)',
+    cost: { eternium: 30, singularity: 5 },
+    tier: 6,
+    requires: ['singularity_theory'],
+  },
+  genesis: {
+    name: 'Genesis',
+    desc: 'Unlocks Genesis Spark - the spark of creation (requires Ascension 3+)',
+    cost: { dark_matter: 10, cosmic_dust: 10, omega_crystal: 10 },
+    tier: 7,
+    requires: ['dark_science', 'cosmic_alchemy', 'omega_synthesis'],
   },
   infinite_extraction: {
     name: 'Infinite Extraction',
@@ -2289,6 +2332,10 @@ class Game {
     if (!research) return false;
     if (this.completedResearch.has(id)) return false;
     if (research.requires.some(r => !this.completedResearch.has(r))) return false;
+    // Ascension requirements for high-tier research
+    const ascLevel = this.ascensionLevel || 0;
+    if (research.tier >= 6 && ascLevel < 1) return false;
+    if (research.tier >= 7 && ascLevel < 3) return false;
     return true;
   }
 
@@ -4281,8 +4328,21 @@ const GOALS = [
     check: g => (g.productionCounts.singularity || 0) >= 10, reward: null },
   { id: 'g19', name: 'Automation Master', desc: 'Produce 100,000 items total', chapter: 5,
     check: g => g.stats.itemsExtracted + g.stats.itemsCrafted >= 100000, reward: null },
-  { id: 'g20', name: 'Perfectionist', desc: 'Complete all goals', chapter: 5,
-    check: g => g.completedGoals.size >= GOALS.length - 1, reward: 'You have completed Elemental Forge. Thank you for playing!' },
+  // Chapter 6: Post-Ascension
+  { id: 'g20', name: 'Dark Matter', desc: 'Produce Dark Matter (Ascension 1+)', chapter: 6,
+    check: g => g.everProduced && g.everProduced.has('dark_matter'), reward: null },
+  { id: 'g21', name: 'Cosmic Dust', desc: 'Produce Cosmic Dust', chapter: 6,
+    check: g => g.everProduced && g.everProduced.has('cosmic_dust'), reward: null },
+  { id: 'g22', name: 'Omega Crystal', desc: 'Produce Omega Crystal (Ascension 2+)', chapter: 6,
+    check: g => g.everProduced && g.everProduced.has('omega_crystal'), reward: null },
+  { id: 'g23', name: 'Genesis Spark', desc: 'Create the Genesis Spark (Ascension 3+)', chapter: 6,
+    check: g => g.everProduced && g.everProduced.has('genesis_spark'), reward: 'You have created the spark of creation. The universe bows to you.' },
+  { id: 'g24', name: 'Ascension Master', desc: 'Reach Ascension Level 5', chapter: 6,
+    check: g => (g.ascensionLevel || 0) >= 5, reward: null },
+  { id: 'g25', name: 'Factory Titan', desc: 'Place 1000 buildings in a single run', chapter: 6,
+    check: g => g.stats.buildingsPlaced >= 1000, reward: null },
+  { id: 'g26', name: 'Perfectionist', desc: 'Complete all other goals', chapter: 6,
+    check: g => g.completedGoals && g.completedGoals.size >= GOALS.length - 1, reward: 'You have completed Elemental Forge. Thank you for playing!' },
 ];
 
 // ============================================================

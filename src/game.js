@@ -5235,6 +5235,11 @@ window.addEventListener('load', () => {
       this.drawSettingsPanel(ctx);
     }
 
+    // Achievements panel (inside Goals panel)
+    if (this.showGoalsPanel) {
+      this.drawAchievementsInGoals(ctx);
+    }
+
     // Notification log
     if (this.showNotifLog) {
       this.drawNotifLog(ctx);
@@ -5554,6 +5559,45 @@ window.addEventListener('load', () => {
 
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
+    }
+  };
+
+  origProto.drawAchievementsInGoals = function(ctx) {
+    // Draw achievements below the goals panel
+    const w = 500;
+    const x = this.canvas.width / 2 - w / 2;
+    const baseY = this.canvas.height / 2 + 225 + 20; // below goals panel
+
+    if (baseY > this.canvas.height - 140) return; // not enough space
+
+    ctx.fillStyle = 'rgba(10,10,25,0.9)';
+    ctx.strokeStyle = 'rgba(200,180,50,0.3)';
+    ctx.lineWidth = 1;
+    const achH = Math.min(200, 30 + ACHIEVEMENT_DEFS.length * 18);
+    ctx.beginPath();
+    ctx.roundRect(x, baseY, w, achH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#886';
+    ctx.textAlign = 'center';
+    const earned = this.achievementsEarned ? this.achievementsEarned.size : 0;
+    ctx.fillText(`Achievements (${earned}/${ACHIEVEMENT_DEFS.length})`, x + w/2, baseY + 16);
+
+    let cy = baseY + 32;
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    for (const ach of ACHIEVEMENT_DEFS) {
+      if (cy > baseY + achH - 10) break;
+      const done = this.achievementsEarned && this.achievementsEarned.has(ach.id);
+      ctx.fillStyle = done ? '#4a4' : '#444';
+      ctx.fillText(`${done ? '★' : '☆'} ${ach.name}`, x + 15, cy);
+      ctx.fillStyle = done ? '#363' : '#333';
+      ctx.textAlign = 'right';
+      ctx.fillText(ach.desc, x + w - 15, cy);
+      ctx.textAlign = 'left';
+      cy += 18;
     }
   };
 

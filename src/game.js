@@ -2691,6 +2691,7 @@ class Game {
     if (ch.goal === 'items_1000' && this.stats.itemsExtracted + this.stats.itemsCrafted >= 1000) completed = true;
     if (ch.goal === 'items_500' && this.stats.itemsExtracted + this.stats.itemsCrafted >= 500) completed = true;
     if (ch.goal === 'items_50000' && this.stats.itemsExtracted + this.stats.itemsCrafted >= 50000) completed = true;
+    if (ch.goal === 'daily' && this._dailyGoal && this._dailyGoal.check(this)) completed = true;
 
     if (ch.scoreType === 'buildings') score = this.stats.buildingsPlaced;
 
@@ -2707,6 +2708,27 @@ class Game {
       this.notifications.add(`Challenge "${ch.name}" COMPLETE! ${isNewBest ? 'NEW BEST!' : ''}`, '#fd0');
       this.activeChallenge = null;
     }
+  }
+
+  startDailyChallenge() {
+    const seed = getDailySeed();
+    [...this.buildings].forEach(b => this.world.removeBuilding(b.x, b.y));
+    this.buildings = [];
+    this.inventory = { terra: 5, aqua: 5, ignis: 5, aether: 5 };
+    this.completedResearch = new Set();
+    this.stats = { itemsExtracted:0, itemsCrafted:0, beltsPlaced:0, buildingsPlaced:0, researchCompleted:0, highestTier:0 };
+    this.totalTime = 0;
+    this.world = new World(WORLD_WIDTH, WORLD_HEIGHT, seed);
+    this.camera.x = 100 * TILE_SIZE;
+    this.camera.y = 100 * TILE_SIZE;
+    this.activeChallenge = { id: 'daily', name: `Daily (${seed})`, icon: '📅', bestKey: 'daily_' + seed, goal: 'daily' };
+    this._dailyGoal = getDailyGoal();
+    if (!this.challengeRecords) this.challengeRecords = {};
+    this.showChallenges = false;
+    this.notifications.add(`Daily Challenge: ${this._dailyGoal.desc}`, '#fd0');
+    this.updateBuildPanel();
+    this.updateResourceDisplay();
+    this.minimapDirty = true;
   }
 
   // Recipe cache - rebuild when research count changes
@@ -4440,6 +4462,27 @@ const MILESTONES = [
 ];
 
 // ============================================================
+// DAILY CHALLENGE - same seed every day, compete for best time
+// ============================================================
+function getDailySeed() {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+function getDailyGoal() {
+  const goals = [
+    { desc: 'Produce 20 Mud', check: g => (g.productionCounts?.mud || 0) >= 20 },
+    { desc: 'Produce 20 Lightning', check: g => (g.productionCounts?.lightning || 0) >= 20 },
+    { desc: 'Produce 10 Crystal', check: g => (g.productionCounts?.crystal || 0) >= 10 },
+    { desc: 'Extract 500 elements', check: g => g.stats.itemsExtracted >= 500 },
+    { desc: 'Craft 200 items', check: g => g.stats.itemsCrafted >= 200 },
+    { desc: 'Research 3 technologies', check: g => g.stats.researchCompleted >= 3 },
+    { desc: 'Place 50 buildings', check: g => g.stats.buildingsPlaced >= 50 },
+  ];
+  return goals[getDailySeed() % goals.length];
+}
+
+// ============================================================
 // CHALLENGE MODES - special constraint runs for replayability
 // ============================================================
 const CHALLENGE_MODES = [
@@ -5520,7 +5563,7 @@ window.addEventListener('load', () => {
 
   origProto.drawChallengesPanel = function(ctx) {
     const w = 550;
-    const h = 380;
+    const h = 460;
     const x = this.canvas.width / 2 - w / 2;
     const y = this.canvas.height / 2 - h / 2;
 
@@ -5582,6 +5625,36 @@ window.addEventListener('load', () => {
       cy += 56;
     }
 
+    // Daily Challenge section
+    cy += 8;
+    ctx.fillStyle = 'rgba(40,30,10,0.5)';
+    ctx.strokeStyle = 'rgba(200,150,50,0.3)';
+    ctx.beginPath();
+    ctx.roundRect(x + 15, cy, w - 30, 50, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    const daily = getDailyGoal();
+    const dailySeed = getDailySeed();
+    const dailyBest = this.challengeRecords?.['daily_' + dailySeed];
+    ctx.font = 'bold 14px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fd0';
+    ctx.fillText(`Daily Challenge (Seed: ${dailySeed})`, x + 25, cy + 20);
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#cc8';
+    ctx.fillText(daily.desc, x + 25, cy + 38);
+    ctx.textAlign = 'right';
+    if (dailyBest) {
+      ctx.fillStyle = '#4f4';
+      ctx.fillText(`Best: ${this.formatTime(dailyBest)}`, x + w - 25, cy + 20);
+    }
+    ctx.fillStyle = '#4af';
+    ctx.fillText('Start', x + w - 25, cy + 38);
+    ctx.textAlign = 'left';
+    this._dailyChallengeBtn = { x: x + 15, y: cy, w: w - 30, h: 50 };
+
+    cy += 60;
     ctx.font = '11px "Segoe UI", sans-serif';
     ctx.fillStyle = '#555';
     ctx.textAlign = 'center';
@@ -6786,6 +6859,16 @@ window.addEventListener('load', () => {
         if (mx3 >= btn.x && mx3 <= btn.x + btn.w && my3 >= btn.y && my3 <= btn.y + btn.h) {
           if (confirm(`Start "${btn.challenge.name}" challenge? This will reset your current game.`)) {
             this.startChallenge(btn.challenge);
+          }
+          return;
+        }
+      }
+      // Daily challenge
+      if (this._dailyChallengeBtn) {
+        const db = this._dailyChallengeBtn;
+        if (mx3 >= db.x && mx3 <= db.x + db.w && my3 >= db.y && my3 <= db.y + db.h) {
+          if (confirm('Start Daily Challenge? This will reset your current game.')) {
+            this.startDailyChallenge();
           }
           return;
         }

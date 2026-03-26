@@ -1200,13 +1200,24 @@ class Game {
     this.fps = 60;
     requestAnimationFrame((t) => this.gameLoop(t));
 
-    // Start with a nice zoom-in animation on first play
-    if (!localStorage.getItem('elemental_forge_save')) {
+    // Title screen for new games
+    this.showTitleScreen = !localStorage.getItem('elemental_forge_save');
+    if (this.showTitleScreen) {
       this.camera.zoom = 0.3;
-      this.camera.targetZoom = 1.0;
-      // Center on starting resource area
+      this.camera.targetZoom = 0.5;
       this.camera.x = 100 * TILE_SIZE;
       this.camera.y = 100 * TILE_SIZE;
+      this.titleAnimTime = 0;
+      // Hide UI during title
+      const hideUI = () => {
+        const els = ['top-bar','build-panel','minimap','speed-controls'];
+        els.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) { el.style.transition = 'opacity 0.5s'; el.style.opacity = '0'; el.style.pointerEvents = 'none'; }
+        });
+      };
+      hideUI();
+      setTimeout(hideUI, 200); // ensure after DOM render
     }
 
     // Auto-save every 30 seconds
@@ -1255,6 +1266,27 @@ class Game {
   }
 
   onMouseDown(e) {
+    // Title screen click
+    if (this.showTitleScreen) {
+      this.showTitleScreen = false;
+      this.camera.targetZoom = 1.0;
+      // Show UI panels with fade-in
+      const els = ['top-bar','build-panel','minimap','speed-controls'];
+      els.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.style.opacity = '1'; el.style.pointerEvents = 'auto'; }
+      });
+      this.notifications.add('Welcome to Elemental Forge!', '#aac');
+      // Start ambient music
+      if (this.audio.ctx && this.audio.ctx.state === 'suspended') {
+        this.audio.ctx.resume();
+      }
+      if (this.audio && !this.audio.ambientPlaying) {
+        this.audio.startAmbient();
+      }
+      return;
+    }
+
     // Start ambient music on first interaction (AudioContext policy)
     if (this.audio.ctx && this.audio.ctx.state === 'suspended') {
       this.audio.ctx.resume();
@@ -4550,10 +4582,12 @@ window.addEventListener('load', () => {
       ctx.fillRect(evX + 2, evY + 24, (evW - 4) * pct, 2);
     }
 
-    this.notifications.draw(ctx, canvas.width, canvas.height);
+    if (!this.showTitleScreen) {
+      this.notifications.draw(ctx, canvas.width, canvas.height);
+    }
 
     // Tutorial overlay
-    this.drawTutorial(ctx);
+    if (!this.showTitleScreen) this.drawTutorial(ctx);
 
     // Goals panel
     if (this.showGoalsPanel) {
@@ -4566,7 +4600,7 @@ window.addEventListener('load', () => {
     }
 
     // Contracts panel (top-left, always visible when contracts exist)
-    this.drawContractsHUD(ctx);
+    if (!this.showTitleScreen) this.drawContractsHUD(ctx);
 
     // Ascension panel
     if (this.showAscensionPanel) {
@@ -4594,6 +4628,99 @@ window.addEventListener('load', () => {
     ctx.font = '11px monospace';
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
+
+    // Skip HUD elements during title screen
+    if (this.showTitleScreen) {
+      // Don't draw tutorials, contracts, tooltips during title
+      this.titleAnimTime = (this.titleAnimTime || 0) + (this.lastRawDt || 0.016);
+      const t = this.titleAnimTime;
+      const w = canvas.width;
+      const h = canvas.height;
+
+      // Dark overlay
+      ctx.fillStyle = `rgba(5,5,15,${Math.min(0.7, t * 0.5)})`;
+      ctx.fillRect(0, 0, w, h);
+
+      // Title
+      const titleAlpha = Math.min(1, t * 0.8);
+      ctx.globalAlpha = titleAlpha;
+
+      // Glow behind title
+      const glowGrad = ctx.createRadialGradient(w/2, h * 0.32, 0, w/2, h * 0.32, 250);
+      glowGrad.addColorStop(0, 'rgba(100,80,200,0.15)');
+      glowGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.font = 'bold 64px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+
+      // Text shadow
+      ctx.fillStyle = 'rgba(100,80,200,0.4)';
+      ctx.fillText('Elemental Forge', w/2 + 2, h * 0.32 + 2);
+
+      // Main title with gradient
+      const titleGrad = ctx.createLinearGradient(w/2 - 200, 0, w/2 + 200, 0);
+      titleGrad.addColorStop(0, '#8866cc');
+      titleGrad.addColorStop(0.3, '#aaaaee');
+      titleGrad.addColorStop(0.5, '#ffffff');
+      titleGrad.addColorStop(0.7, '#aaaaee');
+      titleGrad.addColorStop(1, '#8866cc');
+      ctx.fillStyle = titleGrad;
+      ctx.fillText('Elemental Forge', w/2, h * 0.32);
+
+      // Subtitle
+      ctx.font = '18px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#889';
+      ctx.fillText('Master the Four Elements through Alchemy & Automation', w/2, h * 0.38);
+
+      // Floating element icons
+      const elements = [
+        { name: 'Terra', color: COLORS.terra, x: w * 0.3, y: h * 0.5 },
+        { name: 'Aqua', color: COLORS.aqua, x: w * 0.43, y: h * 0.5 },
+        { name: 'Ignis', color: COLORS.ignis, x: w * 0.57, y: h * 0.5 },
+        { name: 'Aether', color: COLORS.aether, x: w * 0.7, y: h * 0.5 },
+      ];
+
+      for (let i = 0; i < elements.length; i++) {
+        const el = elements[i];
+        const bob = Math.sin(t * 2 + i * 1.5) * 8;
+        const pulse = Math.sin(t * 3 + i) * 0.2 + 0.8;
+
+        // Glow
+        ctx.fillStyle = el.color + '33';
+        ctx.beginPath();
+        ctx.arc(el.x, el.y + bob, 24 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Circle
+        ctx.fillStyle = el.color;
+        ctx.beginPath();
+        ctx.arc(el.x, el.y + bob, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Label
+        ctx.font = '12px "Segoe UI", sans-serif';
+        ctx.fillStyle = el.color;
+        ctx.fillText(el.name, el.x, el.y + bob + 30);
+      }
+
+      // Start prompt
+      const blink = Math.sin(t * 4) * 0.3 + 0.7;
+      ctx.globalAlpha = blink * titleAlpha;
+      ctx.font = 'bold 20px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#aac';
+      ctx.fillText('Click anywhere to start', w/2, h * 0.68);
+
+      // Version
+      ctx.globalAlpha = 0.3 * titleAlpha;
+      ctx.font = '12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#666';
+      ctx.fillText('v1.0  |  Factory Automation  |  23 Systems  |  5 Tiers  |  31 Research  |  100+ Hours', w/2, h * 0.75);
+
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'left';
+    }
   };
 
   origProto.drawHelpPanel = function(ctx) {

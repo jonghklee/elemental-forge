@@ -6922,6 +6922,26 @@ window.addEventListener('load', () => {
       }
     }
 
+    // Previous run comparison
+    if (this.previousRun && currentY < y + h - 40) {
+      currentY += 5;
+      ctx.font = 'bold 11px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#558';
+      ctx.fillText('Previous Run', x + 20, currentY);
+      currentY += 16;
+      ctx.font = '11px "Segoe UI", sans-serif';
+      const prev = this.previousRun;
+      const currItems = this.stats.itemsExtracted + this.stats.itemsCrafted;
+      const prevItems = prev.items;
+      const timeDiff = this.totalTime < prev.time;
+      ctx.fillStyle = '#667';
+      ctx.fillText(`Time: ${this.formatTime(prev.time)}`, x + 30, currentY);
+      ctx.fillStyle = timeDiff ? '#4a4' : '#a44';
+      ctx.textAlign = 'right';
+      ctx.fillText(timeDiff ? 'Faster!' : '', x + w - 20, currentY);
+      ctx.textAlign = 'left';
+    }
+
     ctx.fillStyle = '#555';
     ctx.textAlign = 'center';
     ctx.fillText('Press P to close', x + w/2, y + h - 12);
@@ -6948,6 +6968,7 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      previousRun: this.previousRun || null,
       prestigePurchases: this.prestigePurchases ? [...this.prestigePurchases] : [],
       challengeRecords: this.challengeRecords || {},
       activeChallenge: this.activeChallenge || null,
@@ -7021,6 +7042,7 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      this.previousRun = save.previousRun || null;
       this.prestigePurchases = new Set(save.prestigePurchases || []);
       this.challengeRecords = save.challengeRecords || {};
       this.activeChallenge = save.activeChallenge || null;
@@ -7644,6 +7666,14 @@ Game.prototype.performAscension = function() {
     this.notifications.add('You need to produce a Singularity first!', '#f66');
     return;
   }
+
+  // Save previous run stats for comparison
+  this.previousRun = {
+    time: this.totalTime,
+    items: this.stats.itemsExtracted + this.stats.itemsCrafted,
+    buildings: this.stats.buildingsPlaced,
+    singularities: this.productionCounts?.singularity || 0,
+  };
 
   this.ascensionLevel = (this.ascensionLevel || 0) + 1;
   this.singularitiesTotal = (this.singularitiesTotal || 0) + (this.productionCounts?.singularity || 0);

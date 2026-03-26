@@ -3077,6 +3077,88 @@ class Game {
   }
 
   // ============================================================
+  // CONTRACTS SYSTEM - repeatable production challenges
+  // ============================================================
+  generateContract() {
+    const tier = Math.min(4, Math.floor(this.stats.researchCompleted / 5));
+    const items = Object.entries(ITEMS).filter(([k, v]) => v.tier <= tier + 1 && v.tier >= Math.max(0, tier - 1));
+    if (items.length === 0) return null;
+
+    const [itemId, itemDef] = items[Math.floor(Math.random() * items.length)];
+    const baseAmount = [10, 20, 15, 10, 5, 3][itemDef.tier] || 10;
+    const amount = baseAmount + Math.floor(Math.random() * baseAmount);
+    const timeLimit = 120 + itemDef.tier * 60 + Math.floor(Math.random() * 120); // seconds
+
+    // Reward: items from higher tier
+    const rewardItems = Object.entries(ITEMS).filter(([k, v]) => v.tier === Math.min(5, itemDef.tier + 1));
+    const [rewardId] = rewardItems.length > 0
+      ? rewardItems[Math.floor(Math.random() * rewardItems.length)]
+      : [itemId];
+    const rewardAmount = Math.max(1, Math.floor(amount / (itemDef.tier + 2)));
+
+    return {
+      id: Date.now(),
+      itemId,
+      itemName: itemDef.name,
+      amount,
+      timeLimit,
+      timeRemaining: timeLimit,
+      produced: 0,
+      rewardId,
+      rewardName: ITEMS[rewardId]?.name || rewardId,
+      rewardAmount,
+      active: false,
+      completed: false,
+      failed: false,
+    };
+  }
+
+  startContract(contract) {
+    contract.active = true;
+    contract.produced = 0;
+    contract.timeRemaining = contract.timeLimit;
+    this.notifications.add(`Contract started: ${contract.amount}x ${contract.itemName}`, '#4af');
+  }
+
+  updateContracts(dt) {
+    if (!this.contracts) return;
+    for (const c of this.contracts) {
+      if (!c.active || c.completed || c.failed) continue;
+      c.timeRemaining -= dt;
+      if (c.timeRemaining <= 0) {
+        c.failed = true;
+        c.active = false;
+        this.notifications.add(`Contract failed: ${c.itemName}`, '#f66');
+      } else if (c.produced >= c.amount) {
+        c.completed = true;
+        c.active = false;
+        this.inventory[c.rewardId] = (this.inventory[c.rewardId] || 0) + c.rewardAmount;
+        this.audio.play('achievement');
+        this.notifications.add(`Contract complete! +${c.rewardAmount} ${c.rewardName}`, '#4f4');
+        this.stats.contractsCompleted = (this.stats.contractsCompleted || 0) + 1;
+        this.updateResourceDisplay();
+      }
+    }
+
+    // Clean up and generate new contracts
+    this.contracts = this.contracts.filter(c => !c.failed);
+    while (this.contracts.length < 3) {
+      const newContract = this.generateContract();
+      if (newContract) this.contracts.push(newContract);
+      else break;
+    }
+  }
+
+  recordProductionForContracts(itemId) {
+    if (!this.contracts) return;
+    for (const c of this.contracts) {
+      if (c.active && !c.completed && !c.failed && c.itemId === itemId) {
+        c.produced++;
+      }
+    }
+  }
+
+  // ============================================================
   // SAVE / LOAD
   // ============================================================
   saveGame() {
@@ -3551,9 +3633,20 @@ window.addEventListener('load', () => {
 
   origProto.initEnhancements = function() {
     // New state
-    this.everProduced = new Set(); // track all items ever produced
-    this.productionCounts = {};    // count of each item produced
+    this.everProduced = new Set();
+    this.productionCounts = {};
     this.completedGoals = new Set();
+    this.contracts = [];
+    this.showContractsPanel = false;
+    // Generate initial contracts after a short delay
+    setTimeout(() => {
+      if (this.contracts.length === 0) {
+        for (let i = 0; i < 3; i++) {
+          const c = this.generateContract();
+          if (c) this.contracts.push(c);
+        }
+      }
+    }, 2000);
     this.productionTracker = new ProductionTracker();
     this.blueprintSystem = new BlueprintSystem(this);
     this.tutorialStep = 0;
@@ -3616,6 +3709,7 @@ window.addEventListener('load', () => {
         this.everProduced.add(tile.resource);
         this.productionCounts = this.productionCounts || {};
         this.productionCounts[tile.resource] = (this.productionCounts[tile.resource] || 0) + 1;
+        if (this.recordProductionForContracts) this.recordProductionForContracts(tile.resource);
       }
 
       this.particles.emit(
@@ -3649,6 +3743,7 @@ window.addEventListener('load', () => {
           this.everProduced.add(b.outputBuffer);
           this.productionCounts = this.productionCounts || {};
           this.productionCounts[b.outputBuffer] = (this.productionCounts[b.outputBuffer] || 0) + 1;
+          if (this.recordProductionForContracts) this.recordProductionForContracts(b.outputBuffer);
         }
 
         this.audio.play('craft');
@@ -3764,6 +3859,9 @@ window.addEventListener('load', () => {
       this.drawStatsPanel(ctx);
     }
 
+    // Contracts panel (top-left, always visible when contracts exist)
+    this.drawContractsHUD(ctx);
+
     // Ascension panel
     if (this.showAscensionPanel) {
       this.drawAscensionPanel(ctx);
@@ -3785,6 +3883,71 @@ window.addEventListener('load', () => {
     ctx.font = '11px monospace';
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
+  };
+
+  origProto.drawContractsHUD = function(ctx) {
+    if (!this.contracts || this.contracts.length === 0) return;
+
+    const x = 10;
+    let y = 95;
+    const w = 220;
+
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#886';
+    ctx.fillText('Contracts', x, y);
+    y += 14;
+
+    for (const c of this.contracts) {
+      const h = 38;
+      ctx.fillStyle = c.active ? 'rgba(20,20,40,0.85)' : 'rgba(20,20,40,0.6)';
+      ctx.strokeStyle = c.completed ? 'rgba(80,200,80,0.4)' : c.active ? 'rgba(100,150,255,0.3)' : 'rgba(80,80,120,0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '11px "Segoe UI", sans-serif';
+      const itemColor = ITEMS[c.itemId]?.color || '#aaa';
+      ctx.fillStyle = itemColor;
+      ctx.fillText(`${c.itemName} x${c.amount}`, x + 6, y + 14);
+
+      if (c.active) {
+        // Progress bar
+        const pct = Math.min(1, c.produced / c.amount);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(x + 6, y + 20, w - 12, 4);
+        ctx.fillStyle = pct >= 1 ? '#4f4' : '#48f';
+        ctx.fillRect(x + 6, y + 20, (w - 12) * pct, 4);
+
+        // Time remaining
+        const mins = Math.floor(c.timeRemaining / 60);
+        const secs = Math.floor(c.timeRemaining % 60);
+        ctx.fillStyle = c.timeRemaining < 30 ? '#f66' : '#888';
+        ctx.font = '10px "Segoe UI", sans-serif';
+        ctx.fillText(`${c.produced}/${c.amount}  |  ${mins}:${secs.toString().padStart(2,'0')}`, x + 6, y + 34);
+
+        // Reward
+        ctx.fillStyle = '#666';
+        ctx.textAlign = 'right';
+        ctx.fillText(`+${c.rewardAmount} ${c.rewardName}`, x + w - 6, y + 34);
+        ctx.textAlign = 'left';
+      } else if (c.completed) {
+        ctx.fillStyle = '#4a4';
+        ctx.fillText('Completed!', x + 6, y + 30);
+      } else {
+        // Click to start
+        ctx.fillStyle = '#666';
+        ctx.font = '10px "Segoe UI", sans-serif';
+        ctx.fillText('Click to start  |  ', x + 6, y + 30);
+        ctx.fillStyle = ITEMS[c.rewardId]?.color || '#aaa';
+        ctx.fillText(`Reward: ${c.rewardAmount}x ${c.rewardName}`, x + 90, y + 30);
+      }
+
+      // Store bounds for click detection
+      c._bounds = { x, y, w, h };
+      y += h + 4;
+    }
   };
 
   origProto.drawAscensionPanel = function(ctx) {
@@ -4154,6 +4317,7 @@ window.addEventListener('load', () => {
       tutorialDismissed: this.tutorialDismissed ? [...this.tutorialDismissed] : [],
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
+      contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
       blueprints: this.blueprintSystem ? this.blueprintSystem.blueprints : [],
       buildings: this.buildings.map(b => ({
         type: b.type, x: b.x, y: b.y, size: b.size,
@@ -4214,6 +4378,7 @@ window.addEventListener('load', () => {
       this.tutorialDismissed = new Set(save.tutorialDismissed || []);
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
+      this.contracts = save.contracts || [];
       if (this.blueprintSystem && save.blueprints) {
         this.blueprintSystem.blueprints = save.blueprints;
       }
@@ -4353,6 +4518,22 @@ window.addEventListener('load', () => {
   // Enhanced mouse down for tutorial dismiss
   const origOnMouseDown = origProto.onMouseDown;
   origProto.onMouseDown = function(e) {
+    // Check contract click
+    if (this.contracts) {
+      const rect2 = this.canvas.getBoundingClientRect();
+      const mx2 = e.clientX - rect2.left;
+      const my2 = e.clientY - rect2.top;
+      for (const c of this.contracts) {
+        if (c._bounds && !c.active && !c.completed && !c.failed) {
+          const b2 = c._bounds;
+          if (mx2 >= b2.x && mx2 <= b2.x + b2.w && my2 >= b2.y && my2 <= b2.y + b2.h) {
+            this.startContract(c);
+            return;
+          }
+        }
+      }
+    }
+
     // Check ascension panel click
     if (this.showAscensionPanel && this._ascensionBtnBounds) {
       const rect = this.canvas.getBoundingClientRect();
@@ -4501,6 +4682,7 @@ Game.prototype.update = function(dt) {
   if (this.productionTracker) this.productionTracker.calculate();
   if (this.frame % 60 === 30) this.checkGoals();
   this.updateTutorial();
+  if (this.contracts) this.updateContracts(dt);
 };
 
 // Ascension function

@@ -3077,8 +3077,8 @@ class Game {
       const item = ITEMS[id];
       if (!item) continue;
       const tierLabel = item.tier > 0 ? `T${item.tier}` : '';
-      html += `<div class="resource-display" title="${item.name}: ${item.desc}">`;
-      html += `<div class="resource-icon" style="background:${item.color};${count > 0 ? 'box-shadow:0 0 4px ' + item.color + '55;' : ''}"></div>`;
+      html += `<div class="resource-display" title="${item.name} (T${item.tier}): ${item.desc}">`;
+      html += `<div class="resource-icon" style="background:${item.color};${count > 0 ? 'box-shadow:0 0 4px ' + item.color + '55;' : ''}font-size:8px;color:rgba(255,255,255,0.6);display:flex;align-items:center;justify-content:center;">${item.name.charAt(0)}</div>`;
       html += `<span class="resource-count" style="${count > 0 ? 'color:#fff;' : 'color:#555;'}">${count}</span>`;
       html += `</div>`;
     }
@@ -5765,7 +5765,7 @@ window.addEventListener('load', () => {
 
   origProto.drawAscensionPanel = function(ctx) {
     const w = 500;
-    const h = 420;
+    const h = 460;
     const x = this.canvas.width / 2 - w / 2;
     const y = this.canvas.height / 2 - h / 2;
 
@@ -5813,11 +5813,26 @@ window.addEventListener('load', () => {
     // Store bounds for click
     this._ascensionBtnBounds = canAscend ? { x: x + 100, y: cy - 16, w: w - 200, h: 24 } : null;
 
-    cy += 25;
+    cy += 20;
+
+    // Keep/Lose summary
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#4a4';
+    ctx.textAlign = 'left';
+    ctx.fillText('KEEP:', x + 30, cy);
     ctx.font = '11px "Segoe UI", sans-serif';
-    ctx.fillStyle = '#666';
-    ctx.fillText('Ascension resets buildings & inventory but keeps research & progress', x + w/2, cy);
+    ctx.fillText('Research, Achievements, Goals, Records, Milestones, Blueprints', x + 75, cy);
     cy += 16;
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#a44';
+    ctx.fillText('LOSE:', x + 30, cy);
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillText('Buildings, Inventory, Map (new seed generated)', x + 75, cy);
+
+    cy += 20;
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#555';
+    ctx.textAlign = 'center';
     ctx.fillText('Press Escape to close', x + w/2, cy);
     ctx.textAlign = 'left';
   };

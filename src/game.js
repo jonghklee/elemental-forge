@@ -4135,6 +4135,30 @@ class Game {
     ctx.beginPath();
     ctx.arc(x - 1, y - 1.5, r * 0.4, 0, Math.PI * 2);
     ctx.fill();
+
+    // Tier shape marker (accessibility: not just color)
+    if (item.tier >= 2 && this.camera?.zoom >= 1.0) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 0.8;
+      if (item.tier === 2) {
+        // Diamond
+        ctx.beginPath();
+        ctx.moveTo(x, y-2); ctx.lineTo(x+2, y); ctx.lineTo(x, y+2); ctx.lineTo(x-2, y);
+        ctx.closePath(); ctx.stroke();
+      } else if (item.tier === 3) {
+        // Triangle
+        ctx.beginPath();
+        ctx.moveTo(x, y-2.5); ctx.lineTo(x+2.5, y+1.5); ctx.lineTo(x-2.5, y+1.5);
+        ctx.closePath(); ctx.stroke();
+      } else if (item.tier >= 4) {
+        // Star
+        ctx.beginPath();
+        ctx.moveTo(x, y-2.5); ctx.lineTo(x+1, y-0.5); ctx.lineTo(x+2.5, y);
+        ctx.lineTo(x+1, y+0.5); ctx.moveTo(x, y+2.5); ctx.lineTo(x-1, y+0.5);
+        ctx.lineTo(x-2.5, y); ctx.lineTo(x-1, y-0.5); ctx.lineTo(x, y-2.5);
+        ctx.stroke();
+      }
+    }
   }
 
   darkenColor(hex, factor) {

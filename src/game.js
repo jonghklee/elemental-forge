@@ -988,6 +988,10 @@ class NotificationSystem {
   add(text, color = '#aac') {
     this.notifications.push({ text, color, time: 4.0 });
     if (this.notifications.length > 6) this.notifications.shift();
+    // Keep history
+    if (!this.history) this.history = [];
+    this.history.push({ text, color, timestamp: Date.now() });
+    if (this.history.length > 50) this.history.shift();
   }
 
   update(dt) {
@@ -1538,9 +1542,13 @@ class Game {
   onWheel(e) {
     e.preventDefault();
 
-    // Encyclopedia scroll
+    // Panel scrolling
     if (this.showEncyclopedia) {
       this.encyclopediaScroll = Math.max(0, (this.encyclopediaScroll || 0) + (e.deltaY > 0 ? 1 : -1));
+      return;
+    }
+    if (this.showResearchPanel || this.showGoalsPanel || this.showStatsPanel) {
+      // Let these panels handle scroll internally (they have CSS overflow)
       return;
     }
 
@@ -4635,19 +4643,19 @@ const TUTORIAL_STEPS = [
   {
     id: 'place_extractor',
     title: 'Step 1: Extract Elements',
-    text: 'Press 1 to select the Extractor, then click on a colored resource deposit to place it.\nColored patches on the ground are resource deposits (brown=Terra, blue=Aqua, red=Ignis, cyan=Aether).',
+    text: 'Press 1 to select the Extractor, then click on a colored deposit.\nLook for colored patches: brown=Terra, blue=Aqua, red=Ignis, cyan=Aether.\nPress R to set output direction before placing.',
     trigger: g => g.stats.buildingsPlaced === 0,
   },
   {
     id: 'place_conveyor',
     title: 'Step 2: Transport',
-    text: 'Press 2 to select Conveyor Belts. Press R to rotate direction.\nDraw a line of conveyors from the Extractor output to move items.\nYou can click and drag to place multiple conveyors.',
+    text: 'Press 2 for Conveyor Belts. Click and drag to place a line.\nDirection auto-adjusts to your drag direction!\nConnect the Extractor output to where you want items to go.',
     trigger: g => g.stats.itemsExtracted >= 1 && g.stats.beltsPlaced === 0,
   },
   {
     id: 'place_furnace',
     title: 'Step 3: Combine Elements',
-    text: 'Press 6 to select a Furnace. It takes 2 inputs and produces a compound.\nFeed 2 different elements via conveyors into a Furnace to create new materials!\nCheck the recipe list by clicking on a placed Furnace.',
+    text: 'Press 6 for a Furnace (2x2). Feed 2 different elements via conveyors.\nExample: Terra + Aqua = Mud, Ignis + Aether = Lightning.\nClick a placed Furnace to see all recipes and lock to one.',
     trigger: g => g.stats.beltsPlaced >= 3 && g.stats.itemsCrafted === 0,
   },
   {
@@ -4659,7 +4667,7 @@ const TUTORIAL_STEPS = [
   {
     id: 'tutorial_done',
     title: 'You\'re Ready!',
-    text: 'Tips:\n- WASD/Arrow keys to move camera, scroll to zoom\n- Right-click to remove buildings\n- Ctrl+C to copy selected area, Ctrl+V to paste\n- Space to pause, 1x/2x/5x speed buttons\n- Goal: produce increasingly complex materials!',
+    text: 'Tips:\n- WASD to move camera, scroll to zoom, right-click to remove\n- Shift+drag to copy buildings, Ctrl+V to paste, Ctrl+Z to undo\n- E for Encyclopedia, P for Stats, G for Goals, F1 for all hotkeys\n- Try the Contracts on the left for bonus rewards!',
     trigger: g => g.stats.researchCompleted >= 1,
   },
 ];

@@ -1132,6 +1132,9 @@ class Game {
     this.floatingTexts = new FloatingTextSystem();
     this.notifications = new NotificationSystem();
 
+    // Auto-research
+    this.autoResearchEnabled = false;
+
     // World events
     this.activeEvent = null;
     this.eventTimer = 0;
@@ -2218,6 +2221,28 @@ class Game {
     this.notifications.add(`Research complete: ${RESEARCH_TREE[id].name}!`, '#4f4');
     this.updateBuildPanel();
     this.updateResearchPanel();
+
+    // Auto-research: find next available research
+    if (this.autoResearchEnabled) {
+      this.autoStartNextResearch();
+    }
+  }
+
+  autoStartNextResearch() {
+    // Priority: lowest tier first, then by cost
+    const available = Object.entries(RESEARCH_TREE)
+      .filter(([rid, r]) => this.canResearch(rid))
+      .sort((a, b) => a[1].tier - b[1].tier);
+
+    if (available.length > 0) {
+      const [nextId, nextR] = available[0];
+      this.activeResearch = nextId;
+      if (!this.researchProgress[nextId]) {
+        this.researchProgress[nextId] = {};
+      }
+      this.notifications.add(`Auto-research started: ${nextR.name}`, '#aaf');
+      this.updateResearchPanel();
+    }
   }
 
   // ============================================================
@@ -2752,7 +2777,13 @@ class Game {
     }
 
     html += '</div>';
-    html += '<div style="text-align:center;margin-top:16px;color:#666;font-size:12px;">Click a research node to invest items from inventory. Press T to close.</div>';
+    // Auto-research toggle
+    const autoLabel = this.autoResearchEnabled ? 'ON' : 'OFF';
+    const autoColor = this.autoResearchEnabled ? '#4f4' : '#666';
+    html += `<div style="text-align:center;margin-top:12px;">`;
+    html += `<span id="auto-research-btn" style="cursor:pointer;padding:4px 12px;background:rgba(40,40,70,0.8);border:1px solid ${autoColor};border-radius:4px;color:${autoColor};font-size:12px;">Auto-Research: ${autoLabel}</span>`;
+    html += `</div>`;
+    html += '<div style="text-align:center;margin-top:8px;color:#666;font-size:12px;">Click a research node to invest items. Press T to close.</div>';
     panel.innerHTML = html;
 
     // Add click handlers
@@ -2764,6 +2795,18 @@ class Game {
         }
       });
     });
+
+    const autoBtn = document.getElementById('auto-research-btn');
+    if (autoBtn) {
+      autoBtn.addEventListener('click', () => {
+        this.autoResearchEnabled = !this.autoResearchEnabled;
+        this.notifications.add(`Auto-Research ${this.autoResearchEnabled ? 'enabled' : 'disabled'}`, '#aaf');
+        if (this.autoResearchEnabled && !this.activeResearch) {
+          this.autoStartNextResearch();
+        }
+        this.updateResearchPanel();
+      });
+    }
   }
 
   // ============================================================
@@ -4309,12 +4352,77 @@ window.addEventListener('load', () => {
       ctx.textAlign = 'left';
     }
 
+    // Help panel
+    if (this.showHelpPanel) {
+      this.drawHelpPanel(ctx);
+    }
+
     // Hover tooltip
     this.drawHoverTooltip(ctx);
 
     ctx.font = '11px monospace';
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
+  };
+
+  origProto.drawHelpPanel = function(ctx) {
+    const w = 520;
+    const h = 440;
+    const x = this.canvas.width / 2 - w / 2;
+    const y = this.canvas.height / 2 - h / 2;
+
+    ctx.fillStyle = 'rgba(10,10,25,0.96)';
+    ctx.strokeStyle = 'rgba(100,150,255,0.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 18px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#aac';
+    ctx.textAlign = 'center';
+    ctx.fillText('Elemental Forge - Help', x + w/2, y + 28);
+
+    const keys = [
+      ['1-9, 0', 'Select building to place'],
+      ['W', 'Infinite Well (endgame extractor)'],
+      ['V', 'Filter Splitter'],
+      ['X', 'Void Bin'],
+      ['R', 'Rotate build direction'],
+      ['Right-click', 'Remove building / cancel'],
+      ['WASD / Arrows', 'Move camera'],
+      ['Scroll', 'Zoom in/out'],
+      ['Space', 'Pause / Unpause'],
+      ['T', 'Research panel'],
+      ['G', 'Goals panel'],
+      ['P', 'Production statistics'],
+      ['Q', 'Production overlay (bottleneck finder)'],
+      ['H', 'Ascension panel'],
+      ['F1 / ?', 'This help panel'],
+      ['Shift+drag', 'Blueprint: select area to copy'],
+      ['Ctrl+V', 'Blueprint: paste copied buildings'],
+      ['Click building', 'Inspect / set recipe / upgrade'],
+      ['Click contract', 'Start contract challenge'],
+    ];
+
+    ctx.font = '12px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    let cy = y + 55;
+    for (const [key, desc] of keys) {
+      ctx.fillStyle = '#fd0';
+      ctx.fillText(key, x + 20, cy);
+      ctx.fillStyle = '#99a';
+      ctx.fillText(desc, x + 160, cy);
+      cy += 19;
+      if (cy > y + h - 30) break;
+    }
+
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#555';
+    ctx.textAlign = 'center';
+    ctx.fillText('Press F1 or ? to close', x + w/2, y + h - 12);
+    ctx.textAlign = 'left';
   };
 
   origProto.drawProductionOverlay = function(ctx, bounds) {
@@ -4803,6 +4911,7 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      autoResearchEnabled: this.autoResearchEnabled || false,
       activeEvent: this.activeEvent,
       eventTimer: this.eventTimer,
       nextEventTime: this.nextEventTime,
@@ -4868,6 +4977,7 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      this.autoResearchEnabled = save.autoResearchEnabled || false;
       this.activeEvent = save.activeEvent || null;
       this.eventTimer = save.eventTimer || 0;
       this.nextEventTime = save.nextEventTime || 180;
@@ -4934,6 +5044,11 @@ window.addEventListener('load', () => {
     }
     if (e.key.toLowerCase() === 'q' && !e.ctrlKey) {
       this.showProductionOverlay = !this.showProductionOverlay;
+      return;
+    }
+    if (e.key === 'F1' || e.key === '?') {
+      e.preventDefault();
+      this.showHelpPanel = !this.showHelpPanel;
       return;
     }
 

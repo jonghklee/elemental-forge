@@ -1457,6 +1457,15 @@ class Game {
     this.mouseTileX = tile.x;
     this.mouseTileY = tile.y;
 
+    // Dynamic cursor
+    if (this.selectedBuilding) {
+      this.canvas.style.cursor = 'crosshair';
+    } else if (this.world.getBuilding(tile.x, tile.y)) {
+      this.canvas.style.cursor = 'pointer';
+    } else {
+      this.canvas.style.cursor = 'default';
+    }
+
     if (this.isDragging && this.dragStart) {
       const dx = (this.mouseX - this.dragStart.x) / this.camera.zoom;
       const dy = (this.mouseY - this.dragStart.y) / this.camera.zoom;
@@ -3960,16 +3969,37 @@ class Game {
     const ty = this.mouseTileY;
 
     const canPlace = this.world.canPlace(tx, ty, size);
-    const onResource = this.selectedBuilding === 'extractor'
+    const onResource = (this.selectedBuilding === 'extractor' || this.selectedBuilding === 'infinite_well')
       ? (this.world.getTile(tx, ty)?.resource != null)
       : true;
 
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = (canPlace && onResource) ? COLORS.highlight : COLORS.error;
+    const valid = canPlace && onResource;
+
+    ctx.globalAlpha = 0.6;
+    // Highlight area
+    ctx.fillStyle = valid ? 'rgba(80,120,255,0.2)' : 'rgba(255,50,50,0.25)';
     ctx.fillRect(tx * TILE_SIZE, ty * TILE_SIZE, size * TILE_SIZE, size * TILE_SIZE);
 
+    // Ghost building
     ctx.fillStyle = def.color;
-    ctx.fillRect(tx * TILE_SIZE + 2, ty * TILE_SIZE + 2, size * TILE_SIZE - 4, size * TILE_SIZE - 4);
+    ctx.globalAlpha = valid ? 0.6 : 0.3;
+    ctx.beginPath();
+    ctx.roundRect(tx * TILE_SIZE + 2, ty * TILE_SIZE + 2, size * TILE_SIZE - 4, size * TILE_SIZE - 4, 3);
+    ctx.fill();
+
+    // Building icon
+    ctx.font = `bold ${size * TILE_SIZE / 3}px monospace`;
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.textAlign = 'center';
+    ctx.fillText(def.icon, tx * TILE_SIZE + size * TILE_SIZE / 2, ty * TILE_SIZE + size * TILE_SIZE / 2 + size * 4);
+    ctx.textAlign = 'left';
+
+    // Border
+    ctx.strokeStyle = valid ? 'rgba(100,150,255,0.6)' : 'rgba(255,50,50,0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(tx * TILE_SIZE + 1, ty * TILE_SIZE + 1, size * TILE_SIZE - 2, size * TILE_SIZE - 2, 3);
+    ctx.stroke();
 
     // Direction arrow on preview
     const dir = DIR[this.buildDirection];

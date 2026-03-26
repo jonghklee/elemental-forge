@@ -1282,6 +1282,20 @@ class Game {
   onMouseDown(e) {
     // Title screen click
     if (this.showTitleScreen) {
+      const rect = this.canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      // Check New Game button
+      if (this._titleNewBtn) {
+        const nb = this._titleNewBtn;
+        if (mx >= nb.x && mx <= nb.x + nb.w && my >= nb.y && my <= nb.y + nb.h) {
+          localStorage.removeItem('elemental_forge_save');
+          location.reload();
+          return;
+        }
+      }
+
       this.showTitleScreen = false;
       this.camera.targetZoom = 1.0;
       // Show UI panels with fade-in
@@ -4739,6 +4753,11 @@ window.addEventListener('load', () => {
       this.drawHelpPanel(ctx);
     }
 
+    // Settings panel
+    if (this.showSettings) {
+      this.drawSettingsPanel(ctx);
+    }
+
     // Encyclopedia panel
     if (this.showEncyclopedia) {
       this.drawEncyclopedia(ctx);
@@ -4874,12 +4893,46 @@ window.addEventListener('load', () => {
         ctx.fillText(el.name, el.x, el.y + bob + 30);
       }
 
-      // Start prompt
-      const blink = Math.sin(t * 4) * 0.3 + 0.7;
-      ctx.globalAlpha = blink * titleAlpha;
-      ctx.font = 'bold 20px "Segoe UI", sans-serif';
-      ctx.fillStyle = '#aac';
-      ctx.fillText('Click anywhere to start', w/2, h * 0.68);
+      // Start buttons
+      const hasSave = localStorage.getItem('elemental_forge_save');
+      ctx.globalAlpha = titleAlpha;
+
+      if (hasSave) {
+        // Continue button
+        const btnY1 = h * 0.63;
+        const btnW = 200;
+        const btnH = 36;
+        ctx.fillStyle = 'rgba(50,50,120,0.7)';
+        ctx.strokeStyle = 'rgba(150,150,255,0.5)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(w/2 - btnW/2, btnY1, btnW, btnH, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = 'bold 16px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#ddf';
+        ctx.fillText('Continue', w/2, btnY1 + 23);
+        this._titleContinueBtn = { x: w/2 - btnW/2, y: btnY1, w: btnW, h: btnH };
+
+        // New Game button
+        const btnY2 = h * 0.71;
+        ctx.fillStyle = 'rgba(40,40,60,0.5)';
+        ctx.strokeStyle = 'rgba(100,100,150,0.3)';
+        ctx.beginPath();
+        ctx.roundRect(w/2 - btnW/2, btnY2, btnW, btnH, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '14px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#889';
+        ctx.fillText('New Game', w/2, btnY2 + 23);
+        this._titleNewBtn = { x: w/2 - btnW/2, y: btnY2, w: btnW, h: btnH };
+      } else {
+        const blink = Math.sin(t * 4) * 0.3 + 0.7;
+        ctx.globalAlpha = blink * titleAlpha;
+        ctx.font = 'bold 20px "Segoe UI", sans-serif';
+        ctx.fillStyle = '#aac';
+        ctx.fillText('Click anywhere to start', w/2, h * 0.68);
+      }
 
       // Version
       ctx.globalAlpha = 0.3 * titleAlpha;
@@ -4892,6 +4945,79 @@ window.addEventListener('load', () => {
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
     }
+  };
+
+  origProto.drawSettingsPanel = function(ctx) {
+    const w = 400;
+    const h = 300;
+    const x = this.canvas.width / 2 - w / 2;
+    const y = this.canvas.height / 2 - h / 2;
+
+    ctx.fillStyle = 'rgba(8,8,20,0.97)';
+    ctx.strokeStyle = 'rgba(100,150,255,0.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 18px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#aac';
+    ctx.textAlign = 'center';
+    ctx.fillText('Settings', x + w/2, y + 28);
+
+    let cy = y + 60;
+
+    // Sound toggle
+    ctx.font = '14px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#aaa';
+    ctx.textAlign = 'left';
+    ctx.fillText('Sound Effects', x + 20, cy);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = this.audio.enabled ? '#4f4' : '#f44';
+    ctx.fillText(this.audio.enabled ? 'ON' : 'OFF', x + w - 20, cy);
+    this._settingSoundBtn = { x: x + w - 60, y: cy - 14, w: 50, h: 20 };
+    cy += 35;
+
+    // Music toggle
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('Ambient Music', x + 20, cy);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = this.audio.ambientPlaying ? '#4f4' : '#f44';
+    ctx.fillText(this.audio.ambientPlaying ? 'ON' : 'OFF', x + w - 20, cy);
+    this._settingMusicBtn = { x: x + w - 60, y: cy - 14, w: 50, h: 20 };
+    cy += 35;
+
+    // Edge scrolling
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText('Edge Scrolling', x + 20, cy);
+    ctx.textAlign = 'right';
+    this.edgeScrollEnabled = this.edgeScrollEnabled !== false;
+    ctx.fillStyle = this.edgeScrollEnabled ? '#4f4' : '#f44';
+    ctx.fillText(this.edgeScrollEnabled ? 'ON' : 'OFF', x + w - 20, cy);
+    this._settingEdgeBtn = { x: x + w - 60, y: cy - 14, w: 50, h: 20 };
+    cy += 45;
+
+    // Delete save
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(100,30,30,0.6)';
+    ctx.strokeStyle = 'rgba(200,50,50,0.4)';
+    ctx.beginPath();
+    ctx.roundRect(x + w/2 - 80, cy, 160, 30, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '13px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#f66';
+    ctx.fillText('Delete Save Data', x + w/2, cy + 20);
+    this._settingDeleteBtn = { x: x + w/2 - 80, y: cy, w: 160, h: 30 };
+    cy += 50;
+
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#555';
+    ctx.fillText('Press Escape to close', x + w/2, y + h - 12);
+    ctx.textAlign = 'left';
   };
 
   origProto.drawEncyclopedia = function(ctx) {
@@ -5743,10 +5869,21 @@ window.addEventListener('load', () => {
     switch(e.key.toLowerCase()) {
       case 'escape':
         this.selectedBuilding = null;
-        this.showResearchPanel = false;
-        this.showGoalsPanel = false;
-        this.showStatsPanel = false;
-        this.showAscensionPanel = false;
+        // If any panel is open, close it. Otherwise toggle settings.
+        if (this.showResearchPanel || this.showGoalsPanel || this.showStatsPanel ||
+            this.showAscensionPanel || this.showEncyclopedia || this.showHelpPanel || this.showSettings) {
+          this.showResearchPanel = false;
+          this.showGoalsPanel = false;
+          this.showStatsPanel = false;
+          this.showAscensionPanel = false;
+          this.showEncyclopedia = false;
+          this.showHelpPanel = false;
+          this.showSettings = false;
+        } else if (this.selectedBuilding) {
+          this.selectedBuilding = null;
+        } else {
+          this.showSettings = !this.showSettings;
+        }
         this.selectEntity(null);
         if (this.blueprintSystem) this.blueprintSystem.selecting = false;
         this.updateBuildPanel();
@@ -5801,6 +5938,35 @@ window.addEventListener('load', () => {
   // Enhanced mouse down for tutorial dismiss
   const origOnMouseDown = origProto.onMouseDown;
   origProto.onMouseDown = function(e) {
+    // Settings clicks
+    if (this.showSettings) {
+      const rect2 = this.canvas.getBoundingClientRect();
+      const mx2 = e.clientX - rect2.left;
+      const my2 = e.clientY - rect2.top;
+      const inBtn = (btn) => btn && mx2 >= btn.x && mx2 <= btn.x + btn.w && my2 >= btn.y && my2 <= btn.y + btn.h;
+
+      if (inBtn(this._settingSoundBtn)) {
+        this.audio.enabled = !this.audio.enabled;
+        return;
+      }
+      if (inBtn(this._settingMusicBtn)) {
+        if (this.audio.ambientPlaying) this.audio.stopAmbient();
+        else this.audio.startAmbient();
+        return;
+      }
+      if (inBtn(this._settingEdgeBtn)) {
+        this.edgeScrollEnabled = !this.edgeScrollEnabled;
+        return;
+      }
+      if (inBtn(this._settingDeleteBtn)) {
+        if (confirm('Are you sure you want to delete your save?')) {
+          localStorage.removeItem('elemental_forge_save');
+          location.reload();
+        }
+        return;
+      }
+    }
+
     // Encyclopedia tab clicks
     if (this.showEncyclopedia && this._encyclopediaTabs) {
       const rect2 = this.canvas.getBoundingClientRect();
@@ -5956,7 +6122,7 @@ Game.prototype.update = function(dt) {
   if (this.keys['d'] || this.keys['arrowright'])  this.camera.x += camSpeed * dt;
 
   // Edge scrolling (mouse near screen edges)
-  if (!this.isDragging && !this.showTitleScreen && document.hasFocus()) {
+  if (!this.isDragging && !this.showTitleScreen && document.hasFocus() && this.edgeScrollEnabled !== false) {
     const edgeSize = 20;
     const edgeSpeed = camSpeed * 0.7;
     if (this.mouseX < edgeSize) this.camera.x -= edgeSpeed * dt;

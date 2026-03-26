@@ -4785,6 +4785,37 @@ window.addEventListener('load', () => {
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
 
+    // Selected building info bar
+    if (this.selectedBuilding && !this.showTitleScreen) {
+      const def = BUILDINGS[this.selectedBuilding];
+      ctx.fillStyle = 'rgba(15,15,30,0.85)';
+      ctx.fillRect(0, 48, canvas.width, 22);
+      ctx.font = '12px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#aac';
+      ctx.textAlign = 'center';
+      const costStr = Object.entries(def.cost || {}).map(([k,v]) => `${v} ${ITEMS[k]?.name || k}`).join(', ') || 'Free';
+      ctx.fillText(`${def.name}: ${def.desc}  |  Cost: ${costStr}  |  R: rotate  |  Right-click: cancel`, canvas.width / 2, 63);
+      ctx.textAlign = 'left';
+    }
+
+    // Quick tip (context-sensitive)
+    if (!this.showTitleScreen && !this.showSettings && this.camera.zoom >= 0.5 && !this.selectedBuilding) {
+      let tip = null;
+      if (this.stats.buildingsPlaced === 0) tip = 'Tip: Press 1 to select Extractor, click on a colored deposit to place it';
+      else if (this.stats.beltsPlaced === 0 && this.stats.itemsExtracted > 0) tip = 'Tip: Press 2 for Conveyor Belts, R to rotate, drag to place multiple';
+      else if (this.stats.itemsCrafted === 0 && this.stats.beltsPlaced > 2) tip = 'Tip: Press 6 for Furnace, feed 2 different elements into it via conveyors';
+      else if (this.stats.researchCompleted === 0 && this.stats.itemsCrafted > 10) tip = 'Tip: Press T to open Research, click nodes to invest items';
+      else if (this.selectedBuilding === 'conveyor') tip = 'Drag to place multiple  |  Auto-direction on drag  |  R to rotate manually';
+
+      if (tip) {
+        ctx.font = '11px "Segoe UI", sans-serif';
+        ctx.fillStyle = 'rgba(150,150,200,0.5)';
+        ctx.textAlign = 'center';
+        ctx.fillText(tip, canvas.width / 2, 92);
+        ctx.textAlign = 'left';
+      }
+    }
+
     // Follow mode indicator
     if (this.followMode) {
       ctx.font = '12px "Segoe UI", sans-serif';
@@ -4913,6 +4944,18 @@ window.addEventListener('load', () => {
       ctx.globalAlpha = titleAlpha;
 
       if (hasSave) {
+        // Save info
+        try {
+          const saveData = JSON.parse(hasSave);
+          const saveTime = saveData.totalTime || 0;
+          const saveBldg = saveData.stats?.buildingsPlaced || 0;
+          const saveRes = (saveData.completedResearch || []).length;
+          const saveAsc = saveData.ascensionLevel || 0;
+          ctx.font = '12px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#667';
+          ctx.fillText(`Save: ${this.formatTime(saveTime)} played  |  ${saveBldg} buildings  |  ${saveRes}/31 research${saveAsc > 0 ? `  |  Ascension ${saveAsc}` : ''}`, w/2, h * 0.60);
+        } catch(e) {}
+
         // Continue button
         const btnY1 = h * 0.63;
         const btnW = 200;

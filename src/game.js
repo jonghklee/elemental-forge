@@ -3603,21 +3603,25 @@ class Game {
 
     ctx.restore();
 
-    // Resource depletion warning
-    if (tile && tile.resource && tile.amount < 200 && tile.amount > 0) {
-      const blink = Math.sin(this.totalTime * 6) > 0;
-      if (blink) {
-        ctx.font = 'bold 10px sans-serif';
-        ctx.fillStyle = tile.amount < 50 ? '#f44' : '#fa0';
-        ctx.textAlign = 'center';
-        ctx.fillText(tile.amount < 50 ? 'LOW!' : `${tile.amount}`, px + TILE_SIZE/2, py - 2);
-        ctx.textAlign = 'left';
-      }
-    } else if (tile && (!tile.resource || tile.amount <= 0)) {
-      ctx.font = 'bold 10px sans-serif';
-      ctx.fillStyle = '#f44';
+    // Resource amount display
+    if (tile && tile.resource && this.camera.zoom >= 0.6) {
+      ctx.font = '8px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('EMPTY', px + TILE_SIZE/2, py - 2);
+      if (tile.amount <= 0) {
+        ctx.fillStyle = '#f44';
+        ctx.fillText('EMPTY', px + TILE_SIZE/2, py - 2);
+      } else if (tile.amount < 50) {
+        const blink = Math.sin(this.totalTime * 6) > 0;
+        ctx.fillStyle = blink ? '#f44' : '#a33';
+        ctx.fillText(`${tile.amount}!`, px + TILE_SIZE/2, py - 2);
+      } else if (tile.amount < 500) {
+        ctx.fillStyle = '#fa0';
+        ctx.fillText(tile.amount, px + TILE_SIZE/2, py - 2);
+      } else {
+        ctx.fillStyle = 'rgba(150,150,150,0.5)';
+        const k = tile.amount >= 1000 ? `${(tile.amount/1000).toFixed(1)}k` : tile.amount;
+        ctx.fillText(k, px + TILE_SIZE/2, py - 2);
+      }
       ctx.textAlign = 'left';
     }
 
@@ -6369,7 +6373,9 @@ window.addEventListener('load', () => {
       ['Belts Placed', this.stats.beltsPlaced],
       ['Research Done', `${this.stats.researchCompleted}/${Object.keys(RESEARCH_TREE).length}`],
       ['Highest Tier', this.stats.highestTier],
-      ['Unique Items', this.everProduced ? this.everProduced.size : 0],
+      ['Unique Items', `${this.everProduced ? this.everProduced.size : 0}/${Object.keys(ITEMS).length}`],
+      ['Active Buildings', this.buildings.length],
+      ['Contracts Done', this.stats.contractsCompleted || 0],
       ['Play Time', this.formatTime(this.totalTime)],
     ];
 

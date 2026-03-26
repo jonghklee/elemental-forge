@@ -1770,6 +1770,10 @@ class Game {
 
     // Effects
     this.audio.play('place');
+    // Placement counter
+    this._placementCount = (this._placementCount || 0) + 1;
+    this._placementType = this.selectedBuilding;
+
     // Camera micro-shake for large buildings
     if (size >= 2) {
       this._cameraShake = { intensity: size * 1.5, duration: 0.15 };
@@ -5406,6 +5410,20 @@ window.addEventListener('load', () => {
         }
       }
       ctx.textAlign = 'left';
+    }
+
+    // Placement counter display
+    if (this.selectedBuilding && this._placementCount > 1 && this._placementType === this.selectedBuilding) {
+      ctx.font = 'bold 14px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#4af';
+      ctx.textAlign = 'right';
+      ctx.fillText(`x${this._placementCount} placed`, canvas.width - 10, 46);
+      ctx.textAlign = 'left';
+    }
+
+    // Reset counter when building type changes
+    if (!this.selectedBuilding || this._placementType !== this.selectedBuilding) {
+      this._placementCount = 0;
     }
 
     // Quick tip (context-sensitive)

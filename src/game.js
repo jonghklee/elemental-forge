@@ -1353,8 +1353,15 @@ class Game {
     document.addEventListener('keydown', (e) => this.onKeyDown(e));
     document.addEventListener('keyup', (e) => this.onKeyUp(e));
 
-    // Clickable minimap
+    // Clickable minimap (left=jump, right=toggle mode)
     this.minimapCanvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2) {
+        // Right-click: toggle minimap mode
+        this.minimapMode = this.minimapMode === 'heatmap' ? 'normal' : 'heatmap';
+        this.minimapDirty = true;
+        e.preventDefault();
+        return;
+      }
       const rect = this.minimapCanvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
@@ -1363,7 +1370,9 @@ class Game {
       this.camera.x = mx * scaleX * TILE_SIZE;
       this.camera.y = my * scaleY * TILE_SIZE;
     });
+    this.minimapCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.minimapCanvas.style.cursor = 'pointer';
+    this.minimapMode = 'normal';
 
     // Undo history
     this.undoStack = [];
@@ -4193,17 +4202,36 @@ class Game {
     mctx.fillRect(0, 0, mw, mh);
 
     // Draw resource patches
+    const isHeatmap = this.minimapMode === 'heatmap';
     for (let y = 0; y < WORLD_HEIGHT; y += 2) {
       for (let x = 0; x < WORLD_WIDTH; x += 2) {
         const tile = this.world.getTile(x, y);
         if (tile && tile.resource && tile.amount > 0) {
-          mctx.fillStyle = RESOURCE_COLORS[tile.resource].deposit;
-          mctx.globalAlpha = 0.4;
+          if (isHeatmap) {
+            // Heatmap: brightness = remaining amount
+            const intensity = Math.min(1, tile.amount / 3000);
+            const r = Math.floor(intensity * 255);
+            const g = Math.floor(intensity * 100);
+            mctx.fillStyle = `rgb(${r},${g},0)`;
+            mctx.globalAlpha = 0.7;
+          } else {
+            mctx.fillStyle = RESOURCE_COLORS[tile.resource].deposit;
+            mctx.globalAlpha = 0.4;
+          }
           mctx.fillRect(x * scaleX, y * scaleY, 2 * scaleX, 2 * scaleY);
         }
       }
     }
     mctx.globalAlpha = 1;
+
+    // Minimap mode label
+    if (isHeatmap) {
+      mctx.font = '8px sans-serif';
+      mctx.fillStyle = '#fa0';
+      mctx.textAlign = 'center';
+      mctx.fillText('HEATMAP', mw/2, 10);
+      mctx.textAlign = 'left';
+    }
 
     // Draw buildings
     for (const b of this.buildings) {

@@ -1841,17 +1841,21 @@ class Game {
     if (idx >= 0) this.buildings.splice(idx, 1);
 
     // Return items in buffer to inventory
+    let recovered = 0;
     if (removed.inputBuffer) {
       for (const item of removed.inputBuffer) {
         this.inventory[item] = (this.inventory[item] || 0) + 1;
+        recovered++;
       }
     }
     if (removed.outputBuffer) {
       this.inventory[removed.outputBuffer] = (this.inventory[removed.outputBuffer] || 0) + 1;
+      recovered++;
     }
     if (removed.stored) {
       for (const [item, count] of Object.entries(removed.stored)) {
         this.inventory[item] = (this.inventory[item] || 0) + count;
+        recovered += count;
       }
     }
 
@@ -1878,6 +1882,11 @@ class Game {
     if (this.undoStack && removed) {
       this.undoStack.push({ action: 'remove', building: removed, x: removed.x, y: removed.y });
       if (this.undoStack.length > this.maxUndoSize) this.undoStack.shift();
+    }
+
+    // Show recovery info
+    if (recovered > 0 && this.floatingTexts) {
+      this.floatingTexts.add(tx * TILE_SIZE + TILE_SIZE/2, ty * TILE_SIZE, `+${recovered} recovered`, '#8a8', 10);
     }
 
     this.audio.play('remove');

@@ -1724,10 +1724,27 @@ class Game {
       case 'synthesizer':
         if (target.processing || target.outputBuffer) return false;
         const maxInputs = BUILDINGS[target.type].inputSlots || 2;
-        if (target.inputBuffer.length < maxInputs) {
+        if (target.inputBuffer.length >= maxInputs) return false;
+        // Check if this item could be part of any valid recipe
+        const testBuffer = [...target.inputBuffer, item];
+        const possibleRecipes = RECIPES.filter(r => {
+          if (r.machine !== target.type) return false;
+          if (r.research && !this.completedResearch.has(r.research)) return false;
+          if (target.lockedRecipe && r.output !== target.lockedRecipe) return false;
+          // Check if testBuffer items are a subset of recipe inputs
+          const needed = [...r.inputs];
+          for (const inp of testBuffer) {
+            const idx = needed.indexOf(inp);
+            if (idx === -1) return false;
+            needed.splice(idx, 1);
+          }
+          return true;
+        });
+        if (possibleRecipes.length > 0) {
           target.inputBuffer.push(item);
           return true;
         }
+        return false;
         return false;
 
       case 'storage':

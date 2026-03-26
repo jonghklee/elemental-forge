@@ -2311,6 +2311,32 @@ class Game {
   // ============================================================
   // ENTITY SELECTION / SIDE PANEL
   // ============================================================
+  // Milestone checks
+  checkMilestones() {
+    if (!this.earnedMilestones) this.earnedMilestones = new Set();
+    const totalProduced = this.stats.itemsExtracted + this.stats.itemsCrafted;
+    for (const m of MILESTONES) {
+      if (!this.earnedMilestones.has(m.items) && totalProduced >= m.items) {
+        this.earnedMilestones.add(m.items);
+        this.audio.play('achievement');
+        this.notifications.add(`Milestone: ${totalProduced.toLocaleString()} items! ${m.reward}`, '#fd0');
+      }
+    }
+  }
+
+  getMilestoneBonus(type) {
+    if (!this.earnedMilestones) return 0;
+    let bonus = 0;
+    for (const m of MILESTONES) {
+      if (!this.earnedMilestones.has(m.items)) continue;
+      const e = m.effect;
+      if (type === 'extract' && (e.extractBonus || e.allBonus)) bonus += e.extractBonus || e.allBonus;
+      if (type === 'machine' && (e.speedBonus || e.allBonus)) bonus += e.speedBonus || e.allBonus;
+      if (type === 'belt' && (e.beltBonus || e.allBonus)) bonus += e.beltBonus || e.allBonus;
+    }
+    return bonus;
+  }
+
   // Undo last action
   performUndo() {
     if (!this.undoStack || this.undoStack.length === 0) return;
@@ -2757,6 +2783,7 @@ class Game {
       <span>Extracted: ${this.stats.itemsExtracted}</span>
       <span>Crafted: ${this.stats.itemsCrafted}</span>
       <span>Research: ${this.stats.researchCompleted}/${Object.keys(RESEARCH_TREE).length}</span>
+      <span>Milestones: ${this.earnedMilestones ? this.earnedMilestones.size : 0}/${MILESTONES.length}</span>
       <span>Time: ${timeStr}</span>
     `;
   }
@@ -3860,6 +3887,22 @@ class Game {
 }
 
 // ============================================================
+// MILESTONE REWARDS - permanent bonuses at production milestones
+// ============================================================
+const MILESTONES = [
+  { items: 100,    reward: 'Production +10%', effect: { speedBonus: 0.1 } },
+  { items: 500,    reward: 'Extraction +15%', effect: { extractBonus: 0.15 } },
+  { items: 1000,   reward: 'Belt Speed +20%', effect: { beltBonus: 0.2 } },
+  { items: 2500,   reward: 'Production +20%', effect: { speedBonus: 0.2 } },
+  { items: 5000,   reward: 'All Speeds +15%', effect: { allBonus: 0.15 } },
+  { items: 10000,  reward: 'Production +30%', effect: { speedBonus: 0.3 } },
+  { items: 25000,  reward: 'Extraction +30%', effect: { extractBonus: 0.3 } },
+  { items: 50000,  reward: 'All Speeds +25%', effect: { allBonus: 0.25 } },
+  { items: 100000, reward: 'MEGA BONUS: All +50%', effect: { allBonus: 0.5 } },
+  { items: 250000, reward: 'ULTRA: All +100%', effect: { allBonus: 1.0 } },
+];
+
+// ============================================================
 // GOALS / CHALLENGES SYSTEM
 // ============================================================
 const GOALS = [
@@ -4192,6 +4235,8 @@ window.addEventListener('load', () => {
     this.completedGoals = new Set();
     this.contracts = [];
     this.showContractsPanel = false;
+    this.earnedMilestones = new Set();
+
     // Generate initial contracts after a short delay
     setTimeout(() => {
       if (this.contracts.length === 0) {
@@ -5055,6 +5100,7 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      earnedMilestones: this.earnedMilestones ? [...this.earnedMilestones] : [],
       autoResearchEnabled: this.autoResearchEnabled || false,
       activeEvent: this.activeEvent,
       eventTimer: this.eventTimer,
@@ -5121,6 +5167,7 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      this.earnedMilestones = new Set(save.earnedMilestones || []);
       this.autoResearchEnabled = save.autoResearchEnabled || false;
       this.activeEvent = save.activeEvent || null;
       this.eventTimer = save.eventTimer || 0;
@@ -5378,6 +5425,8 @@ Game.prototype.initEnhancements = function() {
     if (this.ascensionLevel >= 1) mul *= 0.5;
     if (this.ascensionLevel >= 6) mul *= 0.33;
     if (this.getEventSpeedMultiplier) mul *= this.getEventSpeedMultiplier('extractor');
+    const milestoneBonus = this.getMilestoneBonus ? this.getMilestoneBonus('extract') : 0;
+    if (milestoneBonus > 0) mul *= 1 / (1 + milestoneBonus);
     return mul;
   };
 
@@ -5386,6 +5435,8 @@ Game.prototype.initEnhancements = function() {
     if (this.completedResearch.has('faster_belts')) mul *= 1.5;
     if (this.ascensionLevel >= 3) mul *= 2;
     if (this.getEventSpeedMultiplier) mul *= this.getEventSpeedMultiplier('belt');
+    const milestoneBonus = this.getMilestoneBonus ? this.getMilestoneBonus('belt') : 0;
+    if (milestoneBonus > 0) mul *= (1 + milestoneBonus);
     return mul;
   };
 
@@ -5395,6 +5446,8 @@ Game.prototype.initEnhancements = function() {
     if (this.ascensionLevel >= 2) mul *= 0.5;
     if (this.ascensionLevel >= 9) mul *= 0.33;
     if (this.getEventSpeedMultiplier) mul *= this.getEventSpeedMultiplier('machine');
+    const milestoneBonus = this.getMilestoneBonus ? this.getMilestoneBonus('machine') : 0;
+    if (milestoneBonus > 0) mul *= 1 / (1 + milestoneBonus);
     return mul;
   };
 };
@@ -5445,7 +5498,10 @@ Game.prototype.update = function(dt) {
   this.particles.update(dt);
   this.notifications.update(dt);
 
-  if (this.frame % 60 === 0) this.checkAchievements();
+  if (this.frame % 60 === 0) {
+    this.checkAchievements();
+    this.checkMilestones();
+  }
   if (this.productionTracker) this.productionTracker.calculate();
   if (this.frame % 60 === 30) this.checkGoals();
   this.updateTutorial();

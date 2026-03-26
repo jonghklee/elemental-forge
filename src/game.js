@@ -1189,8 +1189,15 @@ class Game {
     // Build UI
     this.buildUI();
 
-    // Load save
+    // Load save or start fresh
     this.loadGame();
+
+    // First-time starter bonus
+    if (this.stats.buildingsPlaced === 0 && Object.keys(this.inventory).length === 0) {
+      // Give new players a small head start
+      this.inventory = { terra: 5, aqua: 5, ignis: 5, aether: 5 };
+      this.updateResourceDisplay();
+    }
 
     // Start game loop
     this.lastTime = performance.now();

@@ -1371,6 +1371,12 @@ class Game {
   }
 
   onMouseDown(e) {
+    // Endgame card dismiss
+    if (this._endgameCard && this._endgameCard.time > 7) {
+      this._endgameCard._clicked = true;
+      return;
+    }
+
     // Title screen click
     if (this.showTitleScreen) {
       const rect = this.canvas.getBoundingClientRect();
@@ -5041,6 +5047,14 @@ window.addEventListener('load', () => {
           );
         }
 
+        // Genesis Spark endgame card
+        if (b.outputBuffer === 'genesis_spark' && this.productionCounts.genesis_spark === 1) {
+          this._endgameCard = { time: 0 };
+          this.audio.play('achievement');
+          setTimeout(() => this.audio.play('achievement'), 500);
+          setTimeout(() => this.audio.play('achievement'), 1000);
+        }
+
         // Special celebration for first Singularity!
         if (b.outputBuffer === 'singularity' && this.productionCounts.singularity === 1) {
           this.triggerSingularityCelebration(b.x * TILE_SIZE + b.size * TILE_SIZE / 2, b.y * TILE_SIZE + b.size * TILE_SIZE / 2);
@@ -5385,6 +5399,71 @@ window.addEventListener('load', () => {
 
       ctx.textAlign = 'left';
       ctx.globalAlpha = 1;
+    }
+
+    // Endgame card (Genesis Spark)
+    if (this._endgameCard) {
+      this._endgameCard.time += (this.lastRawDt || 0.016);
+      const et = this._endgameCard.time;
+      if (et < 12) {
+        const alpha = Math.min(1, et * 0.5);
+        ctx.fillStyle = `rgba(0,0,0,${alpha * 0.85})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.globalAlpha = Math.min(1, et);
+        ctx.font = 'bold 52px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        const tGrad = ctx.createLinearGradient(canvas.width/2 - 200, 0, canvas.width/2 + 200, 0);
+        tGrad.addColorStop(0, '#ff88ff');
+        tGrad.addColorStop(0.5, '#ffffff');
+        tGrad.addColorStop(1, '#88ffff');
+        ctx.fillStyle = tGrad;
+        ctx.fillText('Genesis Spark Created', canvas.width/2, canvas.height * 0.25);
+
+        if (et > 2) {
+          ctx.font = '18px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#aac';
+          ctx.fillText('You have created the spark of creation itself.', canvas.width/2, canvas.height * 0.33);
+          ctx.fillText('The universe trembles at your mastery of the elements.', canvas.width/2, canvas.height * 0.37);
+        }
+
+        if (et > 4) {
+          ctx.font = '14px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#889';
+          const stats = [
+            `Play Time: ${this.formatTime(this.totalTime)}`,
+            `Items Produced: ${(this.stats.itemsExtracted + this.stats.itemsCrafted).toLocaleString()}`,
+            `Buildings Placed: ${this.stats.buildingsPlaced}`,
+            `Research Completed: ${this.stats.researchCompleted}/${Object.keys(RESEARCH_TREE).length}`,
+            `Items Discovered: ${this.everProduced ? this.everProduced.size : 0}/${Object.keys(ITEMS).length}`,
+            `Ascension Level: ${this.ascensionLevel || 0}`,
+          ];
+          let sy = canvas.height * 0.45;
+          for (const s of stats) {
+            ctx.fillText(s, canvas.width/2, sy);
+            sy += 24;
+          }
+        }
+
+        if (et > 7) {
+          ctx.font = '16px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#fd0';
+          ctx.fillText('Thank you for playing Elemental Forge!', canvas.width/2, canvas.height * 0.78);
+          ctx.font = '12px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#666';
+          ctx.fillText('Click to continue playing...', canvas.width/2, canvas.height * 0.83);
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.textAlign = 'left';
+
+        // Click to dismiss after 7 seconds
+        if (et > 7 && this._endgameCard._clicked) {
+          this._endgameCard = null;
+        }
+      } else {
+        this._endgameCard = null;
+      }
     }
 
     // Research flash
@@ -6766,6 +6845,23 @@ window.addEventListener('load', () => {
   const origOnKeyDown = origProto.onKeyDown;
   origProto.onKeyDown = function(e) {
     this.keys[e.key.toLowerCase()] = true;
+
+    // Konami code easter egg
+    if (!this._konamiBuffer) this._konamiBuffer = [];
+    const konamiSeq = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+    this._konamiBuffer.push(e.key);
+    if (this._konamiBuffer.length > 10) this._konamiBuffer.shift();
+    if (this._konamiBuffer.length === 10 && this._konamiBuffer.every((k,i) => k.toLowerCase() === konamiSeq[i].toLowerCase())) {
+      this._konamiBuffer = [];
+      for (const id of Object.keys(ITEMS)) {
+        this.inventory[id] = (this.inventory[id] || 0) + 10;
+      }
+      this.audio.play('achievement');
+      this.notifications.add('CHEAT ACTIVATED: +10 of every item!', '#f4f');
+      this._discoveryFlash = 1.0;
+      this.updateResourceDisplay();
+      return;
+    }
 
     // Map bookmarks: Ctrl+1-5 to set, Alt+1-5 to jump
     if (e.ctrlKey && e.key >= '1' && e.key <= '5') {

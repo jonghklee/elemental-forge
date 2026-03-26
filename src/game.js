@@ -1358,7 +1358,7 @@ class Game {
     }
 
     // Auto-save every 30 seconds
-    setInterval(() => this.saveGame(), 30000);
+    setInterval(() => { this.saveGame(); this._saveIndicator = 1.5; }, 30000);
 
     // Minimap update every 2 seconds
     this.minimapDirty = true;
@@ -5485,6 +5485,18 @@ window.addEventListener('load', () => {
     ctx.font = '11px monospace';
     ctx.fillStyle = '#333';
     ctx.fillText(`FPS: ${this.fps}  (${this.mouseTileX},${this.mouseTileY})`, 8, canvas.height - 4);
+
+    // Auto-save indicator
+    if (this._saveIndicator > 0) {
+      this._saveIndicator -= (this.lastRawDt || 0.016);
+      ctx.globalAlpha = Math.min(1, this._saveIndicator * 2);
+      ctx.font = '10px "Segoe UI", sans-serif';
+      ctx.fillStyle = '#4a4';
+      ctx.textAlign = 'right';
+      ctx.fillText('Saved', canvas.width - 195, canvas.height - 4);
+      ctx.textAlign = 'left';
+      ctx.globalAlpha = 1;
+    }
 
     // Selected building info bar
     if (this.selectedBuilding && !this.showTitleScreen) {

@@ -4092,6 +4092,22 @@ class Game {
       mctx.fillRect(b.x * scaleX, b.y * scaleY, Math.max(1, (b.size||1) * scaleX), Math.max(1, (b.size||1) * scaleY));
     }
 
+    // Draw bookmarks
+    if (this.bookmarks) {
+      for (let i = 0; i < this.bookmarks.length; i++) {
+        const bm = this.bookmarks[i];
+        if (bm) {
+          const bmx = (bm.x / TILE_SIZE) * scaleX;
+          const bmy = (bm.y / TILE_SIZE) * scaleY;
+          mctx.fillStyle = '#fd0';
+          mctx.font = 'bold 8px sans-serif';
+          mctx.textAlign = 'center';
+          mctx.fillText(`${i + 1}`, bmx, bmy + 3);
+          mctx.textAlign = 'left';
+        }
+      }
+    }
+
     // Draw viewport rectangle
     const bounds = this.camera.getVisibleBounds();
     mctx.strokeStyle = '#fff';
@@ -4712,6 +4728,9 @@ window.addEventListener('load', () => {
     this.contracts = [];
     this.showContractsPanel = false;
     this.earnedMilestones = new Set();
+
+    // Map bookmarks (Ctrl+1-5 to set, 1-5 while holding Alt to jump)
+    this.bookmarks = [null, null, null, null, null];
 
     // Combo system
     this.comboCount = 0;
@@ -5621,6 +5640,8 @@ window.addEventListener('load', () => {
       ['Ctrl+Z', 'Undo last placement/removal'],
       ['Right-drag', 'Mass delete buildings'],
       ['Click minimap', 'Jump camera to location'],
+      ['Ctrl+1-5', 'Set map bookmark at current position'],
+      ['Alt+1-5', 'Jump to saved bookmark'],
       ['Ctrl+click', 'Copy building type & settings'],
       ['Click building', 'Inspect / set recipe / upgrade'],
       ['Click contract', 'Start contract challenge'],
@@ -6175,6 +6196,7 @@ window.addEventListener('load', () => {
       ascensionLevel: this.ascensionLevel || 0,
       singularitiesTotal: this.singularitiesTotal || 0,
       contracts: (this.contracts || []).map(c => ({...c, _bounds: undefined})),
+      bookmarks: this.bookmarks || [],
       records: this.records || {},
       earnedMilestones: this.earnedMilestones ? [...this.earnedMilestones] : [],
       autoResearchEnabled: this.autoResearchEnabled || false,
@@ -6244,6 +6266,7 @@ window.addEventListener('load', () => {
       this.ascensionLevel = save.ascensionLevel || 0;
       this.singularitiesTotal = save.singularitiesTotal || 0;
       this.contracts = save.contracts || [];
+      if (save.bookmarks) this.bookmarks = save.bookmarks;
       if (save.records) this.records = { ...this.records, ...save.records };
       this.earnedMilestones = new Set(save.earnedMilestones || []);
       this.autoResearchEnabled = save.autoResearchEnabled || false;
@@ -6281,6 +6304,26 @@ window.addEventListener('load', () => {
   const origOnKeyDown = origProto.onKeyDown;
   origProto.onKeyDown = function(e) {
     this.keys[e.key.toLowerCase()] = true;
+
+    // Map bookmarks: Ctrl+1-5 to set, Alt+1-5 to jump
+    if (e.ctrlKey && e.key >= '1' && e.key <= '5') {
+      const idx = parseInt(e.key) - 1;
+      this.bookmarks[idx] = { x: this.camera.x, y: this.camera.y, zoom: this.camera.targetZoom };
+      this.notifications.add(`Bookmark ${e.key} saved`, '#4af');
+      e.preventDefault();
+      return;
+    }
+    if (e.altKey && e.key >= '1' && e.key <= '5') {
+      const idx = parseInt(e.key) - 1;
+      if (this.bookmarks[idx]) {
+        this.camera.x = this.bookmarks[idx].x;
+        this.camera.y = this.bookmarks[idx].y;
+        this.camera.targetZoom = this.bookmarks[idx].zoom;
+        this.notifications.add(`Jumped to bookmark ${e.key}`, '#4af');
+      }
+      e.preventDefault();
+      return;
+    }
 
     // Undo
     if (e.ctrlKey && e.key.toLowerCase() === 'z') {

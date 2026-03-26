@@ -5134,10 +5134,21 @@ window.addEventListener('load', () => {
             this._discoveryFlash = 0.4;
             const isSecret = ['rainbow', 'philosophers_dust'].includes(b.outputBuffer);
             const prefix = isSecret ? 'SECRET DISCOVERY' : 'NEW DISCOVERY';
-            this.notifications.add(`${prefix}: ${item?.name}! (Tier ${item?.tier})`, item?.color || '#fd0');
+            const discovered = this.everProduced.size;
+            const total = Object.keys(ITEMS).length;
+            this.notifications.add(`${prefix}: ${item?.name}! (Tier ${item?.tier}) [${discovered}/${total}]`, item?.color || '#fd0');
             if (isSecret) {
               this.notifications.add('You found a hidden recipe through experimentation!', '#f4f');
-              this._discoveryFlash = 0.8; // extra flash for secrets
+              this._discoveryFlash = 0.8;
+            }
+            // Collection milestone notifications
+            if (discovered === 10) this.notifications.add('Collection: 10 items discovered! Keep exploring!', '#4af');
+            if (discovered === 20) this.notifications.add('Collection: 20 items! You\'re halfway there!', '#4af');
+            if (discovered === 30) this.notifications.add('Collection: 30 items! Almost complete!', '#fa0');
+            if (discovered === total) {
+              this.notifications.add('COMPLETE COLLECTION! All items discovered!', '#fd0');
+              this.audio.play('achievement');
+              this._discoveryFlash = 1.2;
             }
             if (this.floatingTexts) {
               this.floatingTexts.add(

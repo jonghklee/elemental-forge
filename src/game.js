@@ -4478,7 +4478,7 @@ class Game {
       if (!data) return;
 
       const save = JSON.parse(data);
-      if (save.version !== 1) return;
+      if (save.version < 1) return;
 
       // Restore world with same seed
       this.world = new World(WORLD_WIDTH, WORLD_HEIGHT, save.seed);
@@ -6976,7 +6976,7 @@ window.addEventListener('load', () => {
   // Enhanced save
   origProto.saveGame = function() {
     const save = {
-      version: 2,
+      version: 3,
       seed: this.world.seed,
       inventory: this.inventory,
       completedResearch: [...this.completedResearch],

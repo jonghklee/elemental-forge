@@ -2364,6 +2364,37 @@ class Game {
   // ============================================================
   // ENTITY SELECTION / SIDE PANEL
   // ============================================================
+  // Singularity celebration
+  triggerSingularityCelebration(wx, wy) {
+    this.celebrationActive = true;
+    this.celebrationTime = 0;
+    this.celebrationPos = { x: wx, y: wy };
+
+    // Massive particle burst
+    const colors = ['#fff', '#fd0', '#f4f', '#4ff', '#ff4', '#4f4'];
+    for (let i = 0; i < 60; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 50 + Math.random() * 150;
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      this.particles.particles.push(new Particle(
+        wx, wy, color,
+        1.5 + Math.random() * 1.5,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        3 + Math.random() * 5
+      ));
+    }
+
+    // Special sounds
+    this.audio.play('achievement');
+    setTimeout(() => this.audio.play('research'), 300);
+    setTimeout(() => this.audio.play('achievement'), 700);
+
+    this.notifications.add('THE SINGULARITY HAS BEEN CREATED!', '#fd0');
+    this.notifications.add('You have mastered the four elements!', '#fff');
+    this.notifications.add('Press H to Ascend and start again with bonuses!', '#aaf');
+  }
+
   // Milestone checks
   checkMilestones() {
     if (!this.earnedMilestones) this.earnedMilestones = new Set();
@@ -3130,9 +3161,19 @@ class Game {
   }
 
   drawBuildings(ctx, bounds) {
+    const detailLevel = this.camera.zoom >= 0.5 ? 'full' : this.camera.zoom >= 0.25 ? 'simple' : 'minimal';
+
     for (const b of this.buildings) {
       if (b.x + (b.size || 1) < bounds.left || b.x > bounds.right ||
           b.y + (b.size || 1) < bounds.top || b.y > bounds.bottom) continue;
+
+      // Minimal rendering when very zoomed out
+      if (detailLevel === 'minimal') {
+        const def = BUILDINGS[b.type];
+        ctx.fillStyle = def.color;
+        ctx.fillRect(b.x * TILE_SIZE + 1, b.y * TILE_SIZE + 1, (b.size||1) * TILE_SIZE - 2, (b.size||1) * TILE_SIZE - 2);
+        continue;
+      }
 
       const px = b.x * TILE_SIZE;
       const py = b.y * TILE_SIZE;
@@ -4443,8 +4484,13 @@ window.addEventListener('load', () => {
             b.y * TILE_SIZE,
             `+1 ${ITEMS[b.outputBuffer].name}`,
             ITEMS[b.outputBuffer].color,
-            10
+            b.outputBuffer === 'singularity' ? 18 : 10
           );
+        }
+
+        // Special celebration for first Singularity!
+        if (b.outputBuffer === 'singularity' && this.productionCounts.singularity === 1) {
+          this.triggerSingularityCelebration(b.x * TILE_SIZE + b.size * TILE_SIZE / 2, b.y * TILE_SIZE + b.size * TILE_SIZE / 2);
         }
 
         this.audio.play('craft');
@@ -4629,6 +4675,43 @@ window.addEventListener('load', () => {
     ctx.fillStyle = '#444';
     ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
 
+    // Singularity celebration overlay
+    if (this.celebrationActive) {
+      this.celebrationTime += (this.lastRawDt || 0.016);
+      const ct = this.celebrationTime;
+      if (ct < 5) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        // Screen flash
+        if (ct < 0.3) {
+          ctx.fillStyle = `rgba(255,255,255,${(0.3 - ct) * 2})`;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        // Golden border pulse
+        const pulse = Math.sin(ct * 6) * 0.3 + 0.3;
+        ctx.strokeStyle = `rgba(255,215,0,${pulse})`;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+        // Big text
+        if (ct > 0.5) {
+          const alpha = Math.min(1, (ct - 0.5) * 2);
+          ctx.globalAlpha = alpha;
+          ctx.font = 'bold 48px "Segoe UI", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fd0';
+          ctx.fillText('SINGULARITY CREATED!', canvas.width/2, canvas.height * 0.3);
+          ctx.font = '20px "Segoe UI", sans-serif';
+          ctx.fillStyle = '#aac';
+          ctx.fillText('You have unified all elements into one.', canvas.width/2, canvas.height * 0.38);
+          ctx.fillText(`Time: ${this.formatTime(this.totalTime)}  |  Items: ${(this.stats.itemsExtracted + this.stats.itemsCrafted).toLocaleString()}  |  Buildings: ${this.stats.buildingsPlaced}`, canvas.width/2, canvas.height * 0.44);
+          ctx.globalAlpha = 1;
+          ctx.textAlign = 'left';
+        }
+      } else {
+        this.celebrationActive = false;
+      }
+    }
+
     // Skip HUD elements during title screen
     if (this.showTitleScreen) {
       // Don't draw tutorials, contracts, tooltips during title
@@ -4716,7 +4799,9 @@ window.addEventListener('load', () => {
       ctx.globalAlpha = 0.3 * titleAlpha;
       ctx.font = '12px "Segoe UI", sans-serif';
       ctx.fillStyle = '#666';
-      ctx.fillText('v1.0  |  Factory Automation  |  23 Systems  |  5 Tiers  |  31 Research  |  100+ Hours', w/2, h * 0.75);
+      ctx.fillText(`v1.0  |  13 Buildings  |  31 Research  |  5 Tiers  |  Seed: ${this.world.seed}`, w/2, h * 0.75);
+      ctx.globalAlpha = 0.2 * titleAlpha;
+      ctx.fillText('Press F1 for help  |  F5 for new seed', w/2, h * 0.79);
 
       ctx.globalAlpha = 1;
       ctx.textAlign = 'left';
@@ -5419,6 +5504,14 @@ window.addEventListener('load', () => {
     if (e.key === 'F1' || e.key === '?') {
       e.preventDefault();
       this.showHelpPanel = !this.showHelpPanel;
+      return;
+    }
+    if (e.key === 'F5' && this.showTitleScreen) {
+      e.preventDefault();
+      // Generate new world seed
+      this.world = new World(WORLD_WIDTH, WORLD_HEIGHT);
+      this.minimapDirty = true;
+      this.notifications.add(`New seed: ${this.world.seed}`, '#4af');
       return;
     }
 

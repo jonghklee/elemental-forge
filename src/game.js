@@ -862,6 +862,10 @@ class ParticleSystem {
   }
 
   emit(x, y, color, count = 5) {
+    // Cap total particles for performance
+    if (this.particles.length > 500) {
+      this.particles.splice(0, this.particles.length - 300);
+    }
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = Math.random() * 40 + 10;
@@ -4795,6 +4799,10 @@ class ProductionTracker {
 
   record(item, type) {
     this.history.push({ time: performance.now() / 1000, item, type });
+    // Hard cap to prevent memory issues in long sessions
+    if (this.history.length > 5000) {
+      this.history = this.history.slice(-3000);
+    }
   }
 
   calculate() {

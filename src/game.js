@@ -5773,7 +5773,7 @@ window.addEventListener('load', () => {
       ctx.globalAlpha = 0.3 * titleAlpha;
       ctx.font = '12px "Segoe UI", sans-serif';
       ctx.fillStyle = '#666';
-      ctx.fillText(`v1.0  |  13 Buildings  |  31 Research  |  5 Tiers  |  Seed: ${this.world.seed}`, w/2, h * 0.75);
+      ctx.fillText(`v1.0  |  ${Object.keys(BUILDINGS).length} Buildings  |  ${Object.keys(RESEARCH_TREE).length} Research  |  ${Object.keys(ITEMS).length} Items  |  Seed: ${this.world.seed}`, w/2, h * 0.75);
       ctx.globalAlpha = 0.2 * titleAlpha;
       ctx.fillText('Press F1 for help  |  F5 for new seed', w/2, h * 0.79);
 

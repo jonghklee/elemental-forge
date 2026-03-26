@@ -6255,6 +6255,26 @@ window.addEventListener('load', () => {
       }
     }
 
+    // Flow lines: draw colored lines showing item movement on conveyors
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.4;
+    for (const b of this.buildings) {
+      if (b.type === 'conveyor' && b.outputBuffer) {
+        const color = ITEMS[b.outputBuffer]?.color || '#888';
+        const dir = DIR[b.direction];
+        const sx = b.x * TILE_SIZE + TILE_SIZE/2;
+        const sy = b.y * TILE_SIZE + TILE_SIZE/2;
+        const ex = sx + dir.x * TILE_SIZE;
+        const ey = sy + dir.y * TILE_SIZE;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+
     // Factory efficiency summary
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     let active = 0, blocked = 0, starved = 0, total = 0;

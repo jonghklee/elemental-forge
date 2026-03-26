@@ -849,6 +849,60 @@ class AudioSystem {
     } catch(e) {}
   }
 
+  startAmbient() {
+    if (!this.ctx || this.ambientPlaying) return;
+    this.ambientPlaying = true;
+
+    const playChord = () => {
+      if (!this.enabled || !this.ambientPlaying) return;
+
+      const chords = [
+        [261.6, 329.6, 392.0],  // C major
+        [293.7, 370.0, 440.0],  // D minor
+        [329.6, 415.3, 493.9],  // E minor
+        [349.2, 440.0, 523.3],  // F major
+        [392.0, 493.9, 587.3],  // G major
+        [220.0, 277.2, 329.6],  // A minor
+      ];
+      const chord = chords[Math.floor(Math.random() * chords.length)];
+
+      for (const freq of chord) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        osc.type = 'sine';
+        osc.frequency.value = freq / 2; // One octave lower for ambience
+        filter.type = 'lowpass';
+        filter.frequency.value = 800;
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        const now = this.ctx.currentTime;
+        const vol = this.volume * 0.04;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 1.5);
+        gain.gain.setValueAtTime(vol, now + 3);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 5);
+
+        osc.start(now);
+        osc.stop(now + 5.5);
+      }
+
+      // Schedule next chord
+      this.ambientTimer = setTimeout(playChord, 4000 + Math.random() * 3000);
+    };
+
+    playChord();
+  }
+
+  stopAmbient() {
+    this.ambientPlaying = false;
+    if (this.ambientTimer) clearTimeout(this.ambientTimer);
+  }
+
   play(type) {
     if (!this.ctx || !this.enabled) return;
     try {
@@ -1040,6 +1094,14 @@ class Game {
   }
 
   onMouseDown(e) {
+    // Start ambient music on first interaction (AudioContext policy)
+    if (this.audio.ctx && this.audio.ctx.state === 'suspended') {
+      this.audio.ctx.resume();
+    }
+    if (this.audio && !this.audio.ambientPlaying) {
+      this.audio.startAmbient();
+    }
+
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -2211,6 +2273,8 @@ class Game {
       { label: '1x', speed: 1 },
       { label: '2x', speed: 2 },
       { label: '5x', speed: 5 },
+      { label: '10x', speed: 10 },
+      { label: '20x', speed: 20 },
     ];
 
     let html = '';
@@ -2711,6 +2775,19 @@ class Game {
     // Output item
     if (b.outputBuffer && !b.processing) {
       this.drawItem(ctx, b.outputBuffer, px + size/2, py + size/2 + 10);
+    }
+
+    // Recipe label (when zoomed in enough)
+    if (this.camera.zoom >= 0.7) {
+      const labelText = b.lockedRecipe ? ITEMS[b.lockedRecipe]?.name :
+                        b.processing && b.currentRecipe ? ITEMS[b.currentRecipe.output]?.name : null;
+      if (labelText) {
+        ctx.font = '9px "Segoe UI", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.textAlign = 'center';
+        ctx.fillText(labelText, px + size/2, py + 18);
+        ctx.textAlign = 'left';
+      }
     }
 
     // Direction arrow
@@ -3985,6 +4062,7 @@ window.addEventListener('load', () => {
         splitToggle: b.splitToggle, paired: b.paired,
         pairX: b.pairX, pairY: b.pairY,
         isEntrance: b.isEntrance, researchOutput: b.researchOutput,
+        lockedRecipe: b.lockedRecipe || null,
       })),
       tileAmounts: this.world.tiles.reduce((acc, tile, i) => {
         if (tile && tile.resource) acc[i] = tile.amount;

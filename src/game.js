@@ -5396,8 +5396,8 @@ window.addEventListener('load', () => {
     this.drawHoverTooltip(ctx);
 
     ctx.font = '11px monospace';
-    ctx.fillStyle = '#444';
-    ctx.fillText(`FPS: ${this.fps}`, 8, canvas.height - 4);
+    ctx.fillStyle = '#333';
+    ctx.fillText(`FPS: ${this.fps}  (${this.mouseTileX},${this.mouseTileY})`, 8, canvas.height - 4);
 
     // Selected building info bar
     if (this.selectedBuilding && !this.showTitleScreen) {

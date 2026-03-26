@@ -4167,6 +4167,18 @@ class Game {
     ctx.fillText(def.icon, tx * TILE_SIZE + size * TILE_SIZE / 2, ty * TILE_SIZE + size * TILE_SIZE / 2 + size * 4);
     ctx.textAlign = 'left';
 
+    // For extractors: show resource info on preview tile
+    if ((this.selectedBuilding === 'extractor' || this.selectedBuilding === 'infinite_well') && valid) {
+      const tile = this.world.getTile(tx, ty);
+      if (tile && tile.resource) {
+        ctx.font = '10px "Segoe UI", sans-serif';
+        ctx.fillStyle = ITEMS[tile.resource]?.color || '#fff';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${ITEMS[tile.resource]?.name}: ${tile.amount}`, tx * TILE_SIZE + TILE_SIZE/2, ty * TILE_SIZE - 4);
+        ctx.textAlign = 'left';
+      }
+    }
+
     // Border
     ctx.strokeStyle = valid ? 'rgba(100,150,255,0.6)' : 'rgba(255,50,50,0.5)';
     ctx.lineWidth = 2;

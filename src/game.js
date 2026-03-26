@@ -299,6 +299,30 @@ const BUILDINGS = {
     category: 'logistics',
     key: 'x',
   },
+  infinite_well: {
+    name: 'Infinite Well',
+    desc: 'Generates an element infinitely (place on resource deposit)',
+    size: 1,
+    cost: { eternium: 5, catalyst: 5 },
+    color: '#226688',
+    icon: 'W',
+    category: 'production',
+    key: 'w',
+    research: 'infinite_extraction',
+    outputSlots: 1,
+    inputSlots: 0,
+  },
+  filter_splitter: {
+    name: 'Filter Splitter',
+    desc: 'Sends matching items forward, others to the side',
+    size: 1,
+    cost: { conduit: 3, crystal: 3 },
+    color: '#556688',
+    icon: 'V',
+    category: 'logistics',
+    key: 'v',
+    research: 'smart_logistics',
+  },
 };
 
 // ============================================================
@@ -516,6 +540,20 @@ const RESEARCH_TREE = {
     cost: { void_shard: 20, philosophers_stone: 20, eternium: 20 },
     tier: 5,
     requires: ['void_studies', 'transmutation', 'eternal_materials'],
+  },
+  infinite_extraction: {
+    name: 'Infinite Extraction',
+    desc: 'Unlocks Infinite Wells - generate elements without depleting deposits',
+    cost: { eternium: 10, catalyst: 10, void_shard: 5 },
+    tier: 5,
+    requires: ['eternal_materials', 'catalysis'],
+  },
+  smart_logistics: {
+    name: 'Smart Logistics',
+    desc: 'Unlocks Filter Splitters for precise item routing',
+    cost: { conduit: 20, prism: 10 },
+    tier: 3,
+    requires: ['conductance', 'logistics'],
   },
 };
 
@@ -1280,8 +1318,8 @@ class Game {
       }
     }
 
-    // Special check: extractor must be on resource
-    if (this.selectedBuilding === 'extractor') {
+    // Special check: extractor/infinite_well must be on resource
+    if (this.selectedBuilding === 'extractor' || this.selectedBuilding === 'infinite_well') {
       const tile = this.world.getTile(tx, ty);
       if (!tile || !tile.resource) {
         this.audio.play('error');
@@ -1477,6 +1515,12 @@ class Game {
           break;
         case 'trash':
           this.updateTrash(b, dt);
+          break;
+        case 'infinite_well':
+          this.updateInfiniteWell(b, dt, extractorMul);
+          break;
+        case 'filter_splitter':
+          this.updateFilterSplitter(b, dt, beltMul);
           break;
       }
     }
@@ -1752,9 +1796,92 @@ class Game {
   }
 
   updateTrash(b, dt) {
-    // Trash just destroys items
     if (b.outputBuffer) {
       b.outputBuffer = null;
+    }
+  }
+
+  updateInfiniteWell(b, dt, speedMul) {
+    // Push output first
+    if (b.outputBuffer) {
+      const dir = DIR[b.direction];
+      const nx = b.x + dir.x;
+      const ny = b.y + dir.y;
+      const next = this.world.getBuilding(nx, ny);
+      if (next) {
+        const target = next.ref ? this.world.getBuilding(...next.ref.split(',').map(Number)) : next;
+        if (this.tryInsertItem(target, b.outputBuffer, nx, ny)) {
+          b.outputBuffer = null;
+        }
+      }
+      return;
+    }
+
+    // Generate resource WITHOUT depleting the tile
+    const tile = this.world.getTile(b.x, b.y);
+    if (!tile || !tile.resource) return;
+
+    b.extractTimer += dt;
+    const upgMul = this.getBuildingSpeedMultiplier ? this.getBuildingSpeedMultiplier(b) : 1;
+    const rate = EXTRACTOR_RATE * speedMul * upgMul * 0.8; // slightly slower than extractor
+    if (b.extractTimer >= rate) {
+      b.extractTimer -= rate;
+      b.outputBuffer = tile.resource;
+      this.stats.itemsExtracted++;
+
+      if (this.productionTracker) {
+        this.productionTracker.record(tile.resource, 'extract');
+        this.everProduced = this.everProduced || new Set();
+        this.everProduced.add(tile.resource);
+        this.productionCounts = this.productionCounts || {};
+        this.productionCounts[tile.resource] = (this.productionCounts[tile.resource] || 0) + 1;
+        if (this.recordProductionForContracts) this.recordProductionForContracts(tile.resource);
+      }
+
+      this.particles.emit(
+        b.x * TILE_SIZE + TILE_SIZE/2,
+        b.y * TILE_SIZE + TILE_SIZE/2,
+        ITEMS[tile.resource].color, 3
+      );
+    }
+  }
+
+  updateFilterSplitter(b, dt, speedMul) {
+    if (!b.outputBuffer) return;
+
+    const dir = DIR[b.direction];
+    const item = b.outputBuffer;
+
+    // Filter: if item matches the filter, send forward. Otherwise send perpendicular.
+    const matchesFilter = b.filterItem ? (item === b.filterItem) : true;
+
+    if (matchesFilter) {
+      // Forward
+      const nx = b.x + dir.x;
+      const ny = b.y + dir.y;
+      const next = this.world.getBuilding(nx, ny);
+      if (next) {
+        const target = next.ref ? this.world.getBuilding(...next.ref.split(',').map(Number)) : next;
+        if (this.tryInsertItem(target, b.outputBuffer, nx, ny)) {
+          b.outputBuffer = null;
+          return;
+        }
+      }
+    }
+
+    // Side output (perpendicular)
+    const perpDirs = dir.x !== 0 ? [DIR.up, DIR.down] : [DIR.left, DIR.right];
+    for (const pd of perpDirs) {
+      const nx = b.x + pd.x;
+      const ny = b.y + pd.y;
+      const next = this.world.getBuilding(nx, ny);
+      if (next) {
+        const target = next.ref ? this.world.getBuilding(...next.ref.split(',').map(Number)) : next;
+        if (this.tryInsertItem(target, b.outputBuffer, nx, ny)) {
+          b.outputBuffer = null;
+          return;
+        }
+      }
     }
   }
 
@@ -1830,7 +1957,14 @@ class Game {
         return false;
 
       case 'trash':
-        return true; // just destroy
+        return true;
+
+      case 'filter_splitter':
+        if (!target.outputBuffer) {
+          target.outputBuffer = item;
+          return true;
+        }
+        return false;
 
       default:
         return false;
@@ -2160,6 +2294,26 @@ class Game {
       }
     }
 
+    if (b.type === 'filter_splitter') {
+      html += `<p>Filter: ${b.filterItem ? `<span style="color:${ITEMS[b.filterItem]?.color}">${ITEMS[b.filterItem]?.name}</span>` : 'None (all forward)'}</p>`;
+      html += `<h3 style="margin-top:8px;">Set Filter</h3>`;
+      const allItems = Object.entries(ITEMS).filter(([k,v]) => this.everProduced && this.everProduced.has(k));
+      html += `<div class="recipe-item" data-filter="none" style="cursor:pointer;">None (all items forward)</div>`;
+      for (const [id, item] of allItems) {
+        const isSelected = b.filterItem === id;
+        html += `<div class="recipe-item" data-filter="${id}" style="cursor:pointer;${isSelected ? 'border-left:2px solid #fd0;' : ''}">`;
+        html += `<span style="color:${item.color}">${item.name}</span>`;
+        html += `</div>`;
+      }
+    }
+
+    if (b.type === 'infinite_well') {
+      const tile = this.world.getTile(b.x, b.y);
+      if (tile) {
+        html += `<p>Generating: <span style="color:${ITEMS[tile.resource]?.color}">${ITEMS[tile.resource]?.name}</span> (infinite)</p>`;
+      }
+    }
+
     if (b.type === 'research_lab') {
       html += `<p>Status: ${b.processing ? 'Processing...' : 'Idle'}</p>`;
       if (this.activeResearch) {
@@ -2168,6 +2322,18 @@ class Game {
     }
 
     panel.innerHTML = html;
+
+    // Filter splitter click handlers
+    panel.querySelectorAll('[data-filter]').forEach(el => {
+      el.addEventListener('click', () => {
+        const filterId = el.dataset.filter;
+        if (b && b.type === 'filter_splitter') {
+          b.filterItem = filterId === 'none' ? null : filterId;
+          this.updateSidePanel();
+          this.notifications.add(filterId === 'none' ? 'Filter cleared' : `Filter set: ${ITEMS[filterId]?.name}`, '#4af');
+        }
+      });
+    });
 
     // Upgrade click handler
     const upgradeBtn = document.getElementById('upgrade-btn');
@@ -2638,6 +2804,12 @@ class Game {
           ctx.fillText('X', px + TILE_SIZE/2, py + TILE_SIZE/2 + 7);
           ctx.textAlign = 'left';
           break;
+        case 'infinite_well':
+          this.drawInfiniteWell(ctx, b, px, py);
+          break;
+        case 'filter_splitter':
+          this.drawFilterSplitter(ctx, b, px, py);
+          break;
       }
 
       // Draw output buffer item with animation for conveyors
@@ -2928,6 +3100,49 @@ class Game {
     for (let i = 0; i < b.inputBuffer.length; i++) {
       this.drawItem(ctx, b.inputBuffer[i], px + 8 + i * 14, py + 8);
     }
+  }
+
+  drawInfiniteWell(ctx, b, px, py) {
+    const tile = this.world.getTile(b.x, b.y);
+    const resColor = tile && tile.resource ? ITEMS[tile.resource]?.color || '#4af' : '#4af';
+
+    // Pulsing infinity ring
+    const pulse = Math.sin(this.totalTime * 2) * 0.3 + 0.7;
+    ctx.strokeStyle = resColor;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(px + TILE_SIZE/2, py + TILE_SIZE/2, 16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px + TILE_SIZE/2, py + TILE_SIZE/2, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Infinity symbol
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillStyle = resColor;
+    ctx.textAlign = 'center';
+    ctx.fillText('∞', px + TILE_SIZE/2, py + TILE_SIZE/2 + 6);
+    ctx.textAlign = 'left';
+
+    this.drawDirectionArrow(ctx, b, px, py, TILE_SIZE);
+  }
+
+  drawFilterSplitter(ctx, b, px, py) {
+    // V shape icon
+    ctx.font = 'bold 14px monospace';
+    ctx.fillStyle = '#aac';
+    ctx.textAlign = 'center';
+    ctx.fillText('V', px + TILE_SIZE/2, py + TILE_SIZE/2 + 5);
+    ctx.textAlign = 'left';
+
+    // Show filter item if set
+    if (b.filterItem) {
+      this.drawItem(ctx, b.filterItem, px + TILE_SIZE - 8, py + 8);
+    }
+
+    this.drawDirectionArrow(ctx, b, px, py, TILE_SIZE);
   }
 
   drawDirectionArrow(ctx, b, px, py, size) {
@@ -4353,6 +4568,7 @@ window.addEventListener('load', () => {
         isEntrance: b.isEntrance, researchOutput: b.researchOutput,
         lockedRecipe: b.lockedRecipe || null,
         upgradeLevel: b.upgradeLevel || 0,
+        filterItem: b.filterItem || null,
       })),
       tileAmounts: this.world.tiles.reduce((acc, tile, i) => {
         if (tile && tile.resource) acc[i] = tile.amount;
@@ -4693,6 +4909,8 @@ Game.prototype.update = function(dt) {
       case 'storage': this.updateStorage(b, dt); break;
       case 'research_lab': this.updateResearchLab(b, dt, machineMul); break;
       case 'trash': this.updateTrash(b, dt); break;
+      case 'infinite_well': this.updateInfiniteWell(b, dt, extractorMul); break;
+      case 'filter_splitter': this.updateFilterSplitter(b, dt, beltMul); break;
     }
   }
 

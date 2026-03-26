@@ -1621,7 +1621,8 @@ class Game {
     // If processing, tick timer
     if (b.processing) {
       b.processTimer += dt;
-      const processTime = MACHINE_PROCESS_TIME * speedMul * (b.type === 'synthesizer' ? 1.5 : 1);
+      const upgMul = this.getBuildingSpeedMultiplier ? this.getBuildingSpeedMultiplier(b) : 1;
+      const processTime = MACHINE_PROCESS_TIME * speedMul * upgMul * (b.type === 'synthesizer' ? 1.5 : 1);
       if (b.processTimer >= processTime) {
         b.processTimer = 0;
         b.processing = false;
@@ -1809,13 +1810,16 @@ class Game {
         return false;
         return false;
 
-      case 'storage':
-        if (target.storedCount < (BUILDINGS.storage.capacity || 100)) {
+      case 'storage': {
+        const capMul = this.getBuildingCapacityMultiplier ? this.getBuildingCapacityMultiplier(target) : 1;
+        const maxCap = (BUILDINGS.storage.capacity || 100) * capMul;
+        if (target.storedCount < maxCap) {
           target.stored[item] = (target.stored[item] || 0) + 1;
           target.storedCount++;
           return true;
         }
         return false;
+      }
 
       case 'research_lab':
         if (target.processing) return false;
@@ -2003,6 +2007,68 @@ class Game {
   // ============================================================
   // ENTITY SELECTION / SIDE PANEL
   // ============================================================
+  // Building upgrade system
+  canUpgradeBuilding(b) {
+    if (!b || b.type === 'conveyor' || b.type === 'trash') return false;
+    const level = b.upgradeLevel || 0;
+    if (level >= 3) return false;
+    return true;
+  }
+
+  getUpgradeCost(b) {
+    const level = b.upgradeLevel || 0;
+    const baseCosts = {
+      extractor: [{ metal: 5 }, { steel: 5 }, { eternium: 2 }],
+      furnace: [{ crystal: 10 }, { alloy: 10 }, { conduit: 5 }],
+      refinery: [{ alloy: 15 }, { conduit: 10 }, { catalyst: 5 }],
+      synthesizer: [{ conduit: 20 }, { catalyst: 10 }, { eternium: 5 }],
+      splitter: [{ metal: 5 }, { alloy: 5 }, { steel: 3 }],
+      merger: [{ metal: 5 }, { alloy: 5 }, { steel: 3 }],
+      underground_belt: [{ metal: 8 }, { alloy: 8 }, { steel: 5 }],
+      storage: [{ metal: 10 }, { alloy: 10 }, { steel: 5 }],
+      research_lab: [{ crystal: 15 }, { conduit: 10 }, { catalyst: 5 }],
+    };
+    return baseCosts[b.type]?.[level] || { steel: 10 };
+  }
+
+  upgradeBuilding(b) {
+    if (!this.canUpgradeBuilding(b)) return;
+    const cost = this.getUpgradeCost(b);
+
+    for (const [item, amount] of Object.entries(cost)) {
+      if ((this.inventory[item] || 0) < amount) {
+        this.audio.play('error');
+        this.notifications.add('Not enough resources to upgrade!', '#f66');
+        return;
+      }
+    }
+
+    for (const [item, amount] of Object.entries(cost)) {
+      this.inventory[item] -= amount;
+    }
+
+    b.upgradeLevel = (b.upgradeLevel || 0) + 1;
+    this.audio.play('research');
+    this.notifications.add(`Upgraded to level ${b.upgradeLevel + 1}!`, '#fd0');
+    this.particles.emit(
+      b.x * TILE_SIZE + (b.size || 1) * TILE_SIZE / 2,
+      b.y * TILE_SIZE + (b.size || 1) * TILE_SIZE / 2,
+      '#ffdd00', 10
+    );
+    this.updateSidePanel();
+    this.updateResourceDisplay();
+  }
+
+  getBuildingSpeedMultiplier(b) {
+    const level = b.upgradeLevel || 0;
+    return 1 - level * 0.2; // 20% faster per level (0.8, 0.6, 0.4)
+  }
+
+  getBuildingCapacityMultiplier(b) {
+    const level = b.upgradeLevel || 0;
+    return 1 + level; // 2x, 3x, 4x capacity
+  }
+
   selectEntity(entity) {
     this.selectedEntity = entity;
     const panel = document.getElementById('side-panel');
@@ -2024,10 +2090,28 @@ class Game {
     if (!b) return;
 
     const def = BUILDINGS[b.type];
-    let html = `<h3>${def.name}</h3>`;
+    const level = b.upgradeLevel || 0;
+    const levelStr = level > 0 ? ` (Lv.${level + 1})` : '';
+    const levelStars = level > 0 ? ' ' + '★'.repeat(level) : '';
+    let html = `<h3>${def.name}${levelStr}${levelStars}</h3>`;
     html += `<p style="color:#889;margin-bottom:8px;">${def.desc}</p>`;
     html += `<p>Position: (${b.x}, ${b.y})</p>`;
     html += `<p>Direction: ${b.direction}</p>`;
+
+    // Upgrade button
+    if (this.canUpgradeBuilding(b)) {
+      const cost = this.getUpgradeCost(b);
+      const canAfford = Object.entries(cost).every(([item, amt]) => (this.inventory[item] || 0) >= amt);
+      const costStr = Object.entries(cost).map(([item, amt]) =>
+        `<span style="color:${ITEMS[item]?.color || '#aaa'}">${ITEMS[item]?.name}: ${amt}</span>`
+      ).join(', ');
+      html += `<div class="recipe-item" id="upgrade-btn" style="margin:6px 0;cursor:pointer;${canAfford ? 'border:1px solid #fd0;' : 'opacity:0.5;'}">`;
+      html += `<span style="color:#fd0;">Upgrade to Lv.${level + 2}</span><br>`;
+      html += `<span style="font-size:10px;">${costStr}</span>`;
+      html += `</div>`;
+    } else if (level >= 3) {
+      html += `<p style="color:#4a4;">Max level reached!</p>`;
+    }
 
     if (b.type === 'extractor') {
       const tile = this.world.getTile(b.x, b.y);
@@ -2084,6 +2168,14 @@ class Game {
     }
 
     panel.innerHTML = html;
+
+    // Upgrade click handler
+    const upgradeBtn = document.getElementById('upgrade-btn');
+    if (upgradeBtn) {
+      upgradeBtn.addEventListener('click', () => {
+        this.upgradeBuilding(b);
+      });
+    }
 
     // Recipe lock click handlers
     panel.querySelectorAll('.recipe-item[data-recipe]').forEach(el => {
@@ -2560,6 +2652,15 @@ class Game {
         } else {
           this.drawItem(ctx, b.outputBuffer, px + TILE_SIZE/2, py + TILE_SIZE/2);
         }
+      }
+
+      // Upgrade stars
+      if (b.upgradeLevel > 0) {
+        ctx.font = '10px sans-serif';
+        ctx.fillStyle = '#fd0';
+        ctx.textAlign = 'right';
+        ctx.fillText('★'.repeat(b.upgradeLevel), px + (b.size || 1) * TILE_SIZE - 3, py + 12);
+        ctx.textAlign = 'left';
       }
 
       // Selected highlight
@@ -3501,7 +3602,8 @@ window.addEventListener('load', () => {
     if (!tile || !tile.resource || tile.amount <= 0) return;
 
     b.extractTimer += dt;
-    const rate = EXTRACTOR_RATE * speedMul;
+    const upgradeMul = this.getBuildingSpeedMultiplier ? this.getBuildingSpeedMultiplier(b) : 1;
+    const rate = EXTRACTOR_RATE * speedMul * upgradeMul;
     if (b.extractTimer >= rate) {
       b.extractTimer -= rate;
       b.outputBuffer = tile.resource;
@@ -3528,7 +3630,8 @@ window.addEventListener('load', () => {
   origProto.updateMachine = function(b, dt, speedMul) {
     if (b.processing) {
       b.processTimer += dt;
-      const processTime = MACHINE_PROCESS_TIME * speedMul * (b.type === 'synthesizer' ? 1.5 : 1);
+      const upgMul = this.getBuildingSpeedMultiplier ? this.getBuildingSpeedMultiplier(b) : 1;
+      const processTime = MACHINE_PROCESS_TIME * speedMul * upgMul * (b.type === 'synthesizer' ? 1.5 : 1);
       if (b.processTimer >= processTime) {
         b.processTimer = 0;
         b.processing = false;
@@ -4063,6 +4166,7 @@ window.addEventListener('load', () => {
         pairX: b.pairX, pairY: b.pairY,
         isEntrance: b.isEntrance, researchOutput: b.researchOutput,
         lockedRecipe: b.lockedRecipe || null,
+        upgradeLevel: b.upgradeLevel || 0,
       })),
       tileAmounts: this.world.tiles.reduce((acc, tile, i) => {
         if (tile && tile.resource) acc[i] = tile.amount;
